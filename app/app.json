@@ -17,7 +17,8 @@
         "com.apple.security.application-groups": [
           "group.com.dhvyas.kemcho"
         ]
-      }
+      },
+      "usesAppleSignIn": true
     },
     "plugins": [
       [
@@ -45,10 +46,28 @@
         }
       ],
       "@bacons/apple-targets",
-      "expo-router",
+      [
+        "expo-router",
+        {
+          "root": "./src/app"
+        }
+      ],
       "expo-audio",
       "expo-font",
-      "expo-image"
-    ]
+      "expo-image",
+      "expo-apple-authentication"
+    ],
+    "scheme": "kemcho",
+    "extra": {
+      "supabaseUrl": "",
+      "supabaseAnonKey": ""
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single"
+    },
+    "experiments": {
+      "typedRoutes": false
+    }
   }
 }
