@@ -24,7 +24,7 @@ export default function TabsLayout() {
   );
 }
 
-function TabBar({ state, navigation }) {
+function TabBar({ state }) {
   const t = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -44,7 +44,7 @@ function TabBar({ state, navigation }) {
           <Press
             key={tab.name}
             scale={0.9}
-            onPress={() => { if (!on) navigation.navigate(tab.name); }}
+            onPress={() => { if (!on) router.navigate(tab.name === 'index' ? '/' : `/${tab.name}`); }}
             style={styles.tab}
             accessibilityState={{ selected: on }}
             accessibilityLabel={tab.title}

@@ -385,7 +385,12 @@ export function SessionProvider({ children, onOpen }) {
     }
   }, []);
 
-  const readFile = useCallback((path) => store.current.readFile(path), []);
+  // Photos and voices can only be opened once the PIN key is here. Changes identity on unlock,
+  // so anything that asked too early tries again.
+  const readFile = useCallback(
+    (path) => (phase === 'ready' && store.current ? store.current.readFile(path) : Promise.reject(new Error('locked'))),
+    [phase],
+  );
 
   // ---------- practice progress (kept on this phone) ----------
 

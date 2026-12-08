@@ -231,7 +231,7 @@ function Choices({ options, answer, picked, label, onPick }) {
       {options.map((o) => {
         const state = !picked ? null : o.id === answer ? 'right' : o.id === picked ? 'wrong' : 'dim';
         return (
-          <Press key={o.id} onPress={() => onPick(o.id)} disabled={!!picked} haptic={null} scale={0.97}
+          <Press key={o.id} onPress={() => { if (!picked) onPick(o.id); }} haptic={null} scale={picked ? 1 : 0.97}
             style={[styles.opt, {
               backgroundColor: state === 'right' ? t.goodSoft : state === 'wrong' ? t.bnSoft : t.card,
               borderColor: state === 'right' ? t.good : state === 'wrong' ? t.bad : t.line,

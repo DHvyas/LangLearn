@@ -33,9 +33,19 @@ export function T({ v = 'body', color, style, children, ...rest }) {
 // ---------- pressables ----------
 
 // Shrinks a touch when pressed, like native buttons.
+// Sizing and placement belong on the touchable itself; the look goes on the inner, animated view.
+const OUTER = ['flex', 'flexGrow', 'flexShrink', 'flexBasis', 'alignSelf', 'width', 'minWidth', 'maxWidth', 'position', 'top', 'left', 'right', 'bottom', 'zIndex',
+  'margin', 'marginTop', 'marginBottom', 'marginLeft', 'marginRight', 'marginHorizontal', 'marginVertical'];
+
 export function Press({ onPress, style, children, haptic = 'tap', disabled, scale = 0.97, ...rest }) {
   const s = useRef(new Animated.Value(1)).current;
-  const to = (v) => Animated.spring(s, { toValue: v, useNativeDriver: true, speed: 40, bounciness: 6 }).start();
+  const to = (v) => Animated.spring(s, { toValue: v, useNativeDriver: Platform.OS !== 'web', speed: 40, bounciness: 6 }).start();
+  const flat = StyleSheet.flatten(style) || {};
+  const outer = {}, inner = {};
+  for (const [k, v] of Object.entries(flat)) (OUTER.includes(k) ? outer : inner)[k] = v;
+  if (outer.flex != null || outer.flexGrow != null) inner.flexGrow = 1;
+  if (outer.width != null || outer.alignSelf === 'stretch') inner.alignSelf = 'stretch';
+  const { transform: innerTransform = [], ...innerRest } = inner;
   return (
     <Pressable
       onPress={(e) => { if (haptic) haptics[haptic]?.(); onPress?.(e); }}
@@ -43,9 +53,10 @@ export function Press({ onPress, style, children, haptic = 'tap', disabled, scal
       onPressOut={() => to(1)}
       disabled={disabled}
       accessibilityRole="button"
+      style={outer}
       {...rest}
     >
-      <Animated.View style={[style, { transform: [{ scale: s }] }, disabled && { opacity: 0.5 }]}>{children}</Animated.View>
+      <Animated.View style={[innerRest, { transform: [...innerTransform, { scale: s }] }, disabled && { opacity: 0.5 }]}>{children}</Animated.View>
     </Pressable>
   );
 }
@@ -178,7 +189,7 @@ export function PlayButton({ p, lang, big, label: showLabel = true }) {
     <Press onPress={() => play(p, lang)} haptic="bump" style={[styles.play, big && { flexDirection: 'column' }]} accessibilityLabel={`Play ${LANGS[lang].name}`}>
       <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
         <Animated.View style={[StyleSheet.absoluteFill, { borderRadius: size / 2, backgroundColor: c.main, opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [0, 0.35] }), transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.35] }) }] }]} />
-        <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: rec ? c.main : c.soft, alignItems: 'center', justifyContent: 'center' }}>
+        <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: rec ? c.main : big ? c.soft : t.card, alignItems: 'center', justifyContent: 'center' }}>
           <Icon name={playing ? 'pause' : 'play'} size={big ? 34 : 16} color={rec ? t.onAccent : c.strong} />
         </View>
       </View>
