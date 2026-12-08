@@ -25,7 +25,11 @@ function headers(extra = {}) {
 
 async function apiGetJSON(path) {
   const r = await fetch(`${API}${path}?ref=${BRANCH}&t=${Date.now()}`, { headers: headers({ Accept: 'application/vnd.github+json' }), cache: 'no-store' });
-  if (!r.ok) throw new Error(`GitHub said ${r.status} for ${path}`);
+  if (!r.ok) {
+    const err = new Error(`GitHub said ${r.status} for ${path}`);
+    err.status = r.status;
+    throw err;
+  }
   return r.json();
 }
 
@@ -97,6 +101,40 @@ export async function mutatePhrases(fn, message) {
     try {
       phrasesSha = await apiPut(PHRASES, await encryptJSON(key, { v: 1, phrases }), message, j.sha);
       return phrases;
+    } catch (e) {
+      if (e.status !== 409 && e.status !== 422) throw e;
+    }
+  }
+  throw new Error('Could not save after several tries. Please try again.');
+}
+
+// Push addresses of each person's phones, encrypted like everything else: { tokens: { dhruv: [], sohini: [] } }.
+const DEVICES = 'data/devices.enc';
+
+export async function loadDevices() {
+  try {
+    if (token) return await decryptJSON(key, b64ToBytes((await apiGetJSON(DEVICES)).content));
+    return await decryptJSON(key, await siteGet(DEVICES));
+  } catch {
+    return { tokens: {} };
+  }
+}
+
+export async function mutateDevices(fn) {
+  if (!token) throw new Error('NO_TOKEN');
+  for (let attempt = 0; attempt < 4; attempt++) {
+    let devices = { tokens: {} }, sha;
+    try {
+      const j = await apiGetJSON(DEVICES);
+      devices = await decryptJSON(key, b64ToBytes(j.content));
+      sha = j.sha;
+    } catch (e) {
+      if (e.status !== 404) throw e;
+    }
+    fn(devices);
+    try {
+      await apiPut(DEVICES, await encryptJSON(key, devices), 'Register a phone', sha);
+      return devices;
     } catch (e) {
       if (e.status !== 409 && e.status !== 422) throw e;
     }

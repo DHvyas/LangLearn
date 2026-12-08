@@ -1,5 +1,6 @@
-import { deriveKey, verifyCheck, encryptBytes, decryptBytes, bytesToB64, b64ToBytes } from './crypto.js';
+import { deriveKey, verifyCheck, encryptBytes, decryptBytes, bytesToB64, b64ToBytes, exportRawKey, importRawKey } from './crypto.js';
 import * as store from './store.js';
+import * as native from './native.js';
 
 // ---------- people & languages ----------
 
@@ -142,9 +143,11 @@ function openSheet({ cls = '', full = false } = {}) {
   requestAnimationFrame(() => wrap.classList.add('open'));
   return sh;
 }
+// Never redraw a sheet that holds unsaved typing (e.g. a pasted token); it refreshes on its own save.
+const hasUnsavedInput = (el) => [...el.querySelectorAll('input, textarea')].some((i) => i.type !== 'checkbox' && i.value !== i.defaultValue);
 function refreshAll() {
   if (S.me) render();
-  for (const sh of sheets) sh.refresh?.();
+  for (const sh of sheets) if (!hasUnsavedInput(sh.el)) sh.refresh?.();
 }
 
 // ---------- photos ----------
@@ -245,7 +248,9 @@ async function boot() {
     return;
   }
   let k = null;
-  try { k = await idbGet('key'); } catch {}
+  const fromApp = native.takeSavedKey();
+  if (fromApp) { try { k = await importRawKey(fromApp); } catch {} }
+  if (!k) { try { k = await idbGet('key'); } catch {} }
   if (k && (await verifyCheck(k, S.meta.check))) return unlocked(k, false);
   renderLock();
 }
@@ -264,7 +269,7 @@ function renderLock() {
       ${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button data-k="${n}">${n}</button>`).join('')}
       <span></span><button data-k="0">0</button><button data-k="del" aria-label="Delete">⌫</button>
     </div>
-    <label class="remember"><input type="checkbox" id="remember" checked> Keep me unlocked on this device</label>
+    <label class="remember"><input type="checkbox" id="remember" checked> ${native.inApp ? 'Unlock with Face ID next time' : 'Keep me unlocked on this device'}</label>
   </div>`;
   const dots = [...document.querySelectorAll('.dots i')];
   const paint = () => dots.forEach((d, i) => d.classList.toggle('on', i < pin.length));
@@ -277,7 +282,7 @@ function renderLock() {
     if (pin.length === 6) {
       busy = true;
       $('.lock').classList.add('busy');
-      const key = await deriveKey(pin, S.meta.salt, S.meta.iterations);
+      const key = await deriveKey(pin, S.meta.salt, S.meta.iterations, native.inApp);
       if (await verifyCheck(key, S.meta.check)) {
         $('.lock').classList.add('success');
         vibrate([10, 30, 10]);
@@ -301,10 +306,13 @@ function renderLock() {
 async function unlocked(key, remember) {
   S.key = key;
   store.setKey(key);
-  if (remember) { try { await idbSet('key', key); } catch {} }
-  const tok = ls.get('token');
+  if (remember) {
+    try { await idbSet('key', key); } catch {}
+    if (native.inApp && key.extractable) native.post({ type: 'save-key', key: await exportRawKey(key) });
+  }
+  const tok = ls.get('token') || native.secureGet('token');
   if (tok) { try { store.setToken(new TextDecoder().decode(await decryptBytes(key, b64ToBytes(tok)))); } catch {} }
-  S.me = ls.get('me');
+  S.me = ls.get('me') || native.secureGet('me');
   if (!S.me) return renderWho();
   start();
 }
@@ -329,6 +337,7 @@ function renderWho() {
     if (!b) return;
     S.me = b.dataset.who;
     ls.set('me', S.me);
+    native.secureSet('me', S.me);
     start();
   };
 }
@@ -343,6 +352,10 @@ async function start() {
     return;
   }
   render();
+  if (native.inApp) {
+    native.post({ type: 'ready' });
+    loadDevices();
+  }
 }
 
 async function reload() {
@@ -405,7 +418,7 @@ window.addEventListener('pageshow', sync);
 window.addEventListener('online', sync);
 document.addEventListener('focusout', () => {
   if (!pendingRefresh) return;
-  setTimeout(() => { if (!typing() && pendingRefresh) { pendingRefresh = false; refreshAll(); } }, 0);
+  setTimeout(() => { if (!typing() && pendingRefresh) { pendingRefresh = false; refreshAll(); } }, 300);
 });
 
 // ---------- shell ----------
@@ -429,6 +442,68 @@ function render() {
     </nav>
   </div>`;
   hydratePhotos();
+  reportToday();
+}
+
+// ---------- iPhone app: widget, reminders, push notifications ----------
+
+let lastReport = '';
+function reportToday() {
+  if (!native.inApp || !S.me) return;
+  const me = PEOPLE[S.me], lang = me.learns;
+  const dated = S.phrases.filter((p) => p.date).sort((a, b) => a.date.localeCompare(b.date));
+  const tp = dated.find((p) => p.date === today());
+  const shown = tp || dated[dated.length - 1] || S.phrases.find((p) => p[lang]?.roman);
+  const last = dated[dated.length - 1];
+  const turn = last ? other(last.addedBy) : S.me;
+  const msg = {
+    type: 'today',
+    day: today(),
+    hasToday: !!tp,
+    reminder: turn === S.me ? "It's your turn to pick today's phrase." : `${PEOPLE[turn].name}'s turn to pick today's phrase.`,
+    english: shown?.english || '',
+    roman: shown?.[lang]?.roman || '…',
+    emoji: shown?.emoji || '💬',
+    langName: LANGS[lang].name,
+    teacherName: PEOPLE[LANGS[lang].teacher].name,
+    streak: runStreak(dated.map((p) => p.date)),
+  };
+  const key = JSON.stringify(msg);
+  if (key === lastReport) return;
+  lastReport = key;
+  native.post(msg);
+}
+
+async function loadDevices() {
+  S.devices = await store.loadDevices();
+  registerDevice();
+}
+
+// Adds this phone's push address under the current person (and nobody else) in the encrypted device list.
+async function registerDevice() {
+  const t = native.info().pushToken;
+  if (!t || !S.me || !S.devices || !store.hasToken()) return;
+  const has = (id) => (S.devices.tokens?.[id] || []).includes(t);
+  if (has(S.me) && !has(other(S.me))) return;
+  try {
+    S.devices = await store.mutateDevices((d) => {
+      d.tokens = d.tokens || {};
+      for (const id of Object.keys(PEOPLE)) d.tokens[id] = (d.tokens[id] || []).filter((x) => x !== t);
+      d.tokens[S.me] = [t, ...d.tokens[S.me]].slice(0, 3);
+    });
+  } catch (e) {
+    console.warn("couldn't register this phone for notifications", e);
+  }
+}
+window.addEventListener('kc-native', registerDevice);
+
+// Sends a notification to the partner's phones. Only the app can send; in a browser this does nothing.
+// Re-reads the device list first, so a phone registered since launch is included.
+async function notifyPartner(title, body) {
+  if (!native.inApp) return;
+  try { S.devices = await store.loadDevices(); } catch {}
+  const tokens = S.devices?.tokens?.[other(S.me)];
+  if (tokens?.length) native.post({ type: 'push', tokens, title, body });
 }
 
 // ---------- views ----------
@@ -815,7 +890,15 @@ function openForm(id = null) {
     }, p ? 'Edit a phrase' : 'Add a phrase', p ? 'Saved ✓' : 'Added! 💌');
     if (ok) {
       sh.close();
-      if (!p) { confetti(); openPhrase(newId); }
+      const mine = me.native, theirs = partner.native;
+      if (!p) {
+        notifyPartner(`${me.name} added ${f.get('today') ? "today's phrase" : 'a phrase'} 💌`,
+          `"${fields.english}"${fields[theirs] ? ` · ${fields[theirs].roman}` : ` · how do you say it in ${LANGS[theirs].name}?`}`);
+        confetti();
+        openPhrase(newId);
+      } else if (fields[mine] && !p[mine]?.roman) {
+        notifyPartner(`${me.name} added the ${LANGS[mine].name} ✍️`, `"${fields.english}" is "${fields[mine].roman}"`);
+      }
     }
   };
 }
@@ -920,8 +1003,12 @@ function openRecorder(id, lang, kind) {
         if (kind === 'teach') { t.audio = t.audio || {}; t.audio[lang] = { path, mime: mimeBase, by: S.me, at }; }
         else { t.attempts = t.attempts || []; t.attempts.push({ id: uid('t'), by: S.me, lang, path, mime: mimeBase, at }); }
       }, kind === 'teach' ? 'Add a voice note' : 'Add a try', kind === 'teach' ? `Saved! ${partner.name} can hear you now 🎧` : `Sent! ${partner.name} will let you know 💌`);
-      if (ok) { sh.close(); if (kind === 'attempt') confetti(); }
-      else b.disabled = false;
+      if (ok) {
+        sh.close();
+        const me = PEOPLE[S.me];
+        if (kind === 'teach') notifyPartner(`${me.name} recorded "${p.english}" 🎧`, `Tap to hear it in ${LANGS[lang].name}.`);
+        else { notifyPartner(`${me.name} tried your ${LANGS[lang].name}! 🗣️`, `"${p[lang].roman}". Give it a listen and a Shabash?`); confetti(); }
+      } else b.disabled = false;
     }
   };
 }
@@ -967,26 +1054,33 @@ function openSettings() {
       toast('Checking token…', 0);
       const res = await store.testToken(t);
       if (!res.ok) return toast(res.reason, 5000);
-      ls.set('token', bytesToB64(await encryptBytes(S.key, new TextEncoder().encode(t))));
+      const sealed = bytesToB64(await encryptBytes(S.key, new TextEncoder().encode(t)));
+      ls.set('token', sealed);
+      native.secureSet('token', sealed);
       store.setToken(t);
+      e.target.reset();
       toast('Connected! ✓');
       try { await reload(); } catch {}
+      if (native.inApp) loadDevices();
       refreshAll();
     };
   };
   sh.body.onclick = async (e) => {
     const b = e.target.closest('[data-s]');
     if (!b) return;
-    if (b.dataset.s === 'me') { S.me = b.dataset.id; ls.set('me', S.me); refreshAll(); }
-    if (b.dataset.s === 'lock') { try { await idbDel('key'); } catch {} location.reload(); }
+    if (b.dataset.s === 'me') { S.me = b.dataset.id; ls.set('me', S.me); native.secureSet('me', S.me); registerDevice(); refreshAll(); }
+    if (b.dataset.s === 'lock') { try { await idbDel('key'); } catch {} native.post({ type: 'forget-key' }); setTimeout(() => location.reload(), native.inApp ? 400 : 0); }
     if (b.dataset.s === 'forget' && confirm('Remove the PIN, token and practice progress from this phone?')) {
       try { await idbDel('key'); } catch {}
       try { Object.keys(localStorage).filter((k) => k.startsWith('kc.')).forEach((k) => localStorage.removeItem(k)); } catch {}
-      location.reload();
+      native.post({ type: 'forget-key' });
+      native.secureSet('token', null);
+      native.secureSet('me', null);
+      setTimeout(() => location.reload(), native.inApp ? 400 : 0);
     }
   };
   sh.refresh();
-  if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => sh.refresh?.();
+  if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => { if (!hasUnsavedInput(sh.el)) sh.refresh?.(); };
 }
 
 function openPhoto(name) {
@@ -1265,7 +1359,13 @@ const ACTIONS = {
     save((list) => {
       const a = list.find((x) => x.id === b.dataset.id)?.attempts?.find((x) => x.id === b.dataset.aid);
       if (a) { a.reaction = r; a.reactedAt = new Date().toISOString(); }
-    }, 'React to a try', r === 'shabash' ? 'Shabash sent 👏' : 'Sent. They\'ll give it another go 🔁').then((ok) => ok && r === 'shabash' && confetti());
+    }, 'React to a try', r === 'shabash' ? 'Shabash sent 👏' : 'Sent. They\'ll give it another go 🔁').then((ok) => {
+      if (!ok) return;
+      const p = byId(b.dataset.id), a = p?.attempts?.find((x) => x.id === b.dataset.aid);
+      const said = a ? ` on your "${p[a.lang]?.roman}"` : '';
+      if (r === 'shabash') { notifyPartner(`${PEOPLE[S.me].name} says Shabash! 👏`, `Well done${said}.`); confetti(); }
+      else notifyPartner(`${PEOPLE[S.me].name} says: almost! 🔁`, `Give it another go${said}.`);
+    });
   },
   'seen-reaction': (b) => { ls.set('seenReactions', [...ls.get('seenReactions', []), b.dataset.aid].slice(-500)); render(); },
   delete: (b) => {

@@ -66,3 +66,12 @@ export async function verifyCheck(key, checkB64) {
     return false;
   }
 }
+
+// Raw key export/import, used only inside the iPhone app to keep the key in the Keychain.
+export async function exportRawKey(key) {
+  return bytesToB64(new Uint8Array(await crypto.subtle.exportKey('raw', key)));
+}
+
+export async function importRawKey(b64) {
+  return crypto.subtle.importKey('raw', b64ToBytes(b64), { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+}
