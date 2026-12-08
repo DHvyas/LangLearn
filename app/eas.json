@@ -4,12 +4,10 @@
     "appVersionSource": "remote"
   },
   "build": {
-    "production": {
+    "phones": {
+      "distribution": "internal",
       "autoIncrement": true,
       "ios": { "resourceClass": "default" }
     }
-  },
-  "submit": {
-    "production": {}
   }
 }

@@ -15,6 +15,9 @@ Note that Expo and Apple see the text of each notification (e.g. *Sohini added "
 
 ## One-time setup (Dhruv, ~30 minutes plus Apple's approval wait)
 
+The app is installed straight onto your two registered iPhones (Apple calls this "ad hoc"
+distribution). No TestFlight and no App Review. Each build keeps working for about a year.
+
 You need a computer (Mac or Windows) with [Node.js](https://nodejs.org) 20 or newer. No Xcode needed:
 Expo builds the app in the cloud.
 
@@ -23,7 +26,7 @@ Expo builds the app in the cloud.
 2. **Create a free Expo account** at https://expo.dev/signup.
 3. **Add your Apple Team ID.** Find it at https://developer.apple.com/account under Membership details,
    then put it in `app.json` under `expo.ios` as `"appleTeamId": "ABCDE12345"`.
-4. **Build and upload to TestFlight:**
+4. **Set up the project:**
 
    ```sh
    git clone https://github.com/DHvyas/LangLearn
@@ -33,21 +36,32 @@ Expo builds the app in the cloud.
    npm install
    npx eas-cli@latest login
    npx eas-cli@latest init
-   npx eas-cli@latest build -p ios --profile production --auto-submit
    ```
 
-   - `init` links the project to your Expo account and adds a project ID to `app.json`.
-     Commit and push that change.
-   - `build` asks you to sign in to your Apple account. Say **yes** when it offers to create
-     certificates, provisioning profiles and a **push notifications key**. It also registers the
-     App Group the widget uses.
-   - The build runs in Expo's cloud (roughly 15–30 minutes), then uploads itself to App Store Connect.
-     Apple then takes another 10–30 minutes to process it.
+   `init` links the project to your Expo account and adds a project ID to `app.json`.
+   Commit and push that change.
+5. **Register both iPhones:**
 
-5. **Add Sohini as a tester.** In https://appstoreconnect.apple.com → Users and Access, invite Sohini's
-   Apple ID. Then in your app → TestFlight → Internal Testing, create a group and add both of you.
-   TestFlight internal testing doesn't go through App Store review.
-6. **Install.** Both of you install Apple's **TestFlight** app, accept the invite, and install Kem Cho.
+   ```sh
+   npx eas-cli@latest device:create
+   ```
+
+   Choose the website option. It prints a link and QR code: open it **in Safari on each iPhone**
+   (yours and Sohini's) and install the small profile it offers. That only tells Apple the phone's ID;
+   you can delete the profile afterwards in Settings → General → VPN & Device Management.
+6. **Build:**
+
+   ```sh
+   npx eas-cli@latest build -p ios --profile phones
+   ```
+
+   - Sign in to your Apple account when asked. Say **yes** when it offers to create certificates,
+     a provisioning profile and a **push notifications key**. When it lists the registered phones,
+     make sure both are selected.
+   - The build runs in Expo's cloud (roughly 15–30 minutes). When it's done you get an install link and QR code.
+7. **Install.** Open that link in Safari on each iPhone and tap Install. Send Sohini the link.
+   If iOS says the app needs Developer Mode, turn it on in Settings → Privacy & Security → Developer Mode
+   (the phone restarts once).
 
 ## First launch on each phone
 
@@ -58,8 +72,10 @@ Expo builds the app in the cloud.
 
 ## Keeping it running
 
-- **TestFlight builds expire after 90 days.** Run the `build` command again before then; the app updates
-  in place and nothing is lost.
+- **Rebuild once a year**, when you renew the Apple membership: run step 6 again and reinstall from the
+  new link. The app updates in place and nothing is lost. If the app stops opening, that's the sign.
+- **New iPhone?** Run step 5 for it, then step 6, before moving over. A build only installs on phones
+  registered before it was made.
 - **Site changes need no rebuild.** Only changes in this `app/` folder do.
 
 ## How the pieces talk
