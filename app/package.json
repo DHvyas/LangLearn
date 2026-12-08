@@ -46,7 +46,8 @@
     "start": "expo start",
     "prebuild": "expo prebuild -p ios --clean",
     "build": "eas build -p ios --profile phones",
-    "add-phone": "eas device:create"
+    "add-phone": "eas device:create",
+    "test": "node --test test/core.test.mjs"
   },
   "private": true
 }

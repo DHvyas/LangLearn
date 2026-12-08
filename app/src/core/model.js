@@ -1,0 +1,183 @@
+// Who's who, and everything the screens work out from the phrase list.
+// Pure functions: the same inputs always give the same answer, so they're easy to test.
+
+export const PEOPLE = {
+  dhruv: { id: 'dhruv', name: 'Dhruv', native: 'gu', learns: 'bn', photo: 'data/photos/avatar-dhruv.enc', bio: 'Gujarati through and through' },
+  sohini: { id: 'sohini', name: 'Sohini', native: 'bn', learns: 'gu', photo: 'data/photos/avatar-sohini.enc', bio: 'Bengali through and through' },
+};
+
+export const LANGS = {
+  gu: { id: 'gu', name: 'Gujarati', teacher: 'dhruv', tts: 'gu-IN', cheer: 'Shabash!', cheerMeaning: 'well done', example: 'Kem cho?', scriptExample: 'કેમ છો?' },
+  bn: { id: 'bn', name: 'Bengali', teacher: 'sohini', tts: 'bn-IN', cheer: 'Darun!', cheerMeaning: 'amazing', example: 'Kemon acho?', scriptExample: 'কেমন আছো?' },
+};
+
+export const GALLERY = ['s3', 'd1', 's1', 'd2', 's2'].map((n) => `data/photos/${n}.enc`);
+export const US_PHOTO = 'data/photos/us.enc';
+export const EMOJIS = ['💬', '❤️', '🍛', '☕', '😂', '🌙', '☀️', '🛍️', '🙏', '😴', '🎉', '🥺', '🏠', '🚗', '📞', '🌧️'];
+
+export const other = (id) => (id === 'dhruv' ? 'sohini' : 'dhruv');
+
+// ---------- small helpers ----------
+
+export const localDate = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+export const today = (now = new Date()) => localDate(now);
+export const addDays = (n, now = new Date()) => { const d = new Date(now); d.setDate(d.getDate() + n); return localDate(d); };
+export const fmtDate = (s) => new Date(s + 'T12:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+export const fmtMonth = (s) => new Date(s + 'T12:00').toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+export const norm = (s) => String(s || '').toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '').replace(/\s+/g, ' ').trim();
+export const uid = (prefix) => prefix + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+export function shuffle(a, rand = Math.random) {
+  a = [...a];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+// Days in a row ending today (or yesterday, so the streak survives until tonight).
+export function runStreak(dates, now = new Date()) {
+  const set = new Set(dates);
+  const d = new Date(now);
+  if (!set.has(localDate(d))) d.setDate(d.getDate() - 1);
+  let n = 0;
+  while (set.has(localDate(d))) { n++; d.setDate(d.getDate() - 1); }
+  return n;
+}
+
+export function greeting(me, now = new Date()) {
+  const h = now.getHours();
+  const slot = h < 12 ? 0 : h < 17 ? 1 : h < 21 ? 2 : 3;
+  const lang = PEOPLE[me].learns;
+  const words = {
+    bn: ['Shubho sokal', 'Shubho dupur', 'Shubho shondhya', 'Shubho ratri'],
+    gu: ['Suprabhat', 'Shubh bapor', 'Shubh saanj', 'Shubh ratri'],
+  }[lang];
+  return { text: words[slot], meaning: ['Good morning', 'Good afternoon', 'Good evening', 'Good night'][slot], lang };
+}
+
+// ---------- today ----------
+
+export const dated = (phrases) => phrases.filter((p) => p.date).sort((a, b) => a.date.localeCompare(b.date) || (a.createdAt || '').localeCompare(b.createdAt || ''));
+
+export function todayInfo(phrases, me, now = new Date()) {
+  const t = today(now);
+  const list = dated(phrases);
+  const todays = list.filter((p) => p.date === t);
+  const last = list[list.length - 1];
+  return {
+    phrase: todays[todays.length - 1] || null,
+    turn: last ? other(last.addedBy || me) : me,
+    streak: runStreak(list.map((p) => p.date), now),
+    sharedCount: list.length,
+    latest: last || null,
+  };
+}
+
+// What the home-screen widget and the evening reminder show.
+export function widgetFeed(phrases, me, now = new Date()) {
+  const info = todayInfo(phrases, me, now);
+  const lang = PEOPLE[me].learns;
+  const shown = info.phrase || info.latest || phrases.find((p) => p[lang]?.roman);
+  return {
+    day: today(now),
+    hasToday: !!info.phrase,
+    reminder: info.turn === me ? "It's your turn to pick today's phrase." : `${PEOPLE[info.turn].name}'s turn to pick today's phrase.`,
+    english: shown?.english || '',
+    roman: shown?.[lang]?.roman || '…',
+    emoji: shown?.emoji || '💬',
+    langName: LANGS[lang].name,
+    teacherName: PEOPLE[LANGS[lang].teacher].name,
+    streak: info.streak,
+  };
+}
+
+// ---------- "for you" inbox ----------
+
+export function inboxItems(phrases, me, seenReactions = []) {
+  const partner = other(me), mine = PEOPLE[me].native, seen = new Set(seenReactions);
+  const items = [];
+  for (const p of phrases) {
+    for (const a of p.attempts || []) {
+      if (a.by === partner && !a.reaction) items.push({ type: 'attempt', key: 'a' + a.id, p, a });
+      if (a.by === me && a.reaction && !seen.has(a.id)) items.push({ type: 'reaction', key: 'r' + a.id, p, a });
+    }
+    if (p.english && !p[mine]?.roman) items.push({ type: 'fill', key: 'f' + p.id, p });
+  }
+  const needVoice = phrases.filter((p) => p[mine]?.roman && !p.audio?.[mine]);
+  needVoice.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  if (needVoice.length) items.push({ type: 'voice', key: 'voice', list: needVoice, p: needVoice[0] });
+  return items;
+}
+
+// A one-line heads-up about what the partner just did, e.g. "Sohini added "Good night" 💌".
+export function whatsNew(before, after, me) {
+  const partner = other(me), name = PEOPLE[partner].name, lang = PEOPLE[partner].native;
+  const old = new Map(before.map((p) => [p.id, p]));
+  const msgs = [];
+  for (const p of after) {
+    const o = old.get(p.id);
+    if (!o) { if (p.addedBy === partner) msgs.push(`${name} added "${p.english}" 💌`); continue; }
+    if (p[lang]?.roman && !o[lang]?.roman) msgs.push(`${name} added the ${LANGS[lang].name} for "${p.english}" ✍️`);
+    if (p.audio?.[lang] && p.audio[lang].at !== o.audio?.[lang]?.at) msgs.push(`${name} recorded "${p.english}" 🎧`);
+    const oldTries = new Map((o.attempts || []).map((a) => [a.id, a]));
+    for (const a of p.attempts || []) {
+      const oa = oldTries.get(a.id);
+      if (!oa && a.by === partner) msgs.push(`${name} tried saying "${p.english}" 🗣️`);
+      if (oa && a.by === me && a.reaction && !oa.reaction) msgs.push(a.reaction === 'shabash' ? `${name} says Shabash! 🎉` : `${name} says: try again 🔁`);
+    }
+  }
+  if (!msgs.length) return '';
+  return msgs.length === 1 ? msgs[0] : `${msgs[0]} (+${msgs.length - 1} more)`;
+}
+
+// ---------- phrasebook ----------
+
+export const FILTERS = [['all', 'All'], ['daily', 'Ours'], ['starter', 'Starter pack'], ['voice', 'Needs a voice']];
+
+export function phrasebook(phrases, { q = '', filter = 'all' } = {}) {
+  const nq = norm(q);
+  const list = phrases.filter((p) => {
+    if (filter === 'daily' && !p.date) return false;
+    if (filter === 'starter' && !p.starter) return false;
+    if (filter === 'voice' && p.audio?.gu && p.audio?.bn) return false;
+    if (!nq) return true;
+    return norm([p.english, p.gu?.roman, p.bn?.roman, p.note].join(' ')).includes(nq);
+  });
+  const daily = list.filter((p) => p.date).sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt || '').localeCompare(a.createdAt || ''));
+  const sections = [];
+  for (const p of daily) {
+    const title = fmtMonth(p.date);
+    if (sections[sections.length - 1]?.title !== title) sections.push({ title, data: [] });
+    sections[sections.length - 1].data.push(p);
+  }
+  const starters = list.filter((p) => !p.date);
+  if (starters.length) sections.push({ title: 'Starter pack', hint: 'Edit these to sound like home', data: starters });
+  return sections;
+}
+
+// ---------- us ----------
+
+export function personStats(phrases, id) {
+  let voices = 0, tries = 0, shabash = 0;
+  for (const p of phrases) {
+    for (const a of Object.values(p.audio || {})) if (a?.by === id) voices++;
+    for (const a of p.attempts || []) if (a.by === id) { tries++; if (a.reaction === 'shabash') shabash++; }
+  }
+  return { picked: phrases.filter((p) => p.addedBy === id).length, voices, tries, shabash };
+}
+
+export function daysTogether(phrases, now = new Date()) {
+  const list = dated(phrases);
+  if (!list.length) return 0;
+  return Math.round((new Date(today(now) + 'T12:00') - new Date(list[0].date + 'T12:00')) / 864e5) + 1;
+}
+
+// Every encrypted file a phrase points at (voices and tries).
+export function blobPaths(p) {
+  const out = [];
+  for (const a of Object.values(p.audio || {})) if (a?.path) out.push(a.path);
+  for (const a of p.attempts || []) if (a?.path) out.push(a.path);
+  return out;
+}
