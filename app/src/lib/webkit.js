@@ -71,13 +71,17 @@ export function stopLegacy() {
   return call('stop', {}).catch(() => {});
 }
 
+const hidden = { position: 'absolute', top: 0, left: 0, width: 1, height: 1, opacity: 0, flex: 0 };
+
 export function WebKitHelper() {
   const ref = useRef(null);
   return (
     <WebView
       ref={(r) => { ref.current = r; view = r; }}
       source={{ html: HTML, baseUrl: 'https://kemcho.local/' }}
-      style={{ position: 'absolute', width: 1, height: 1, opacity: 0 }}
+      // The library wraps the WebView in a container that defaults to flex: 1, which would take half the screen.
+      containerStyle={hidden}
+      style={hidden}
       pointerEvents="none"
       originWhitelist={['*']}
       allowsInlineMediaPlayback

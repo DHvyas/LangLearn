@@ -27,7 +27,11 @@ export function T({ v = 'body', color, style, children, ...rest }) {
     tiny: { fontFamily: F.semibold, fontSize: 11, lineHeight: 14, letterSpacing: 0.6, textTransform: 'uppercase' },
   }[v];
   const muted = v === 'small' || v === 'tiny';
-  return <Text style={[base, { color: color || (muted ? t.muted : t.ink) }, style]} {...rest}>{children}</Text>;
+  // A bigger font with the variant's line height gets its tops clipped on iOS, so scale the line height with it.
+  const flat = StyleSheet.flatten(style) || {};
+  const fit = flat.fontSize && !flat.lineHeight && flat.fontSize * 1.25 > base.lineHeight
+    ? { lineHeight: Math.round(flat.fontSize * 1.3) } : null;
+  return <Text style={[base, { color: color || (muted ? t.muted : t.ink) }, style, fit]} {...rest}>{children}</Text>;
 }
 
 // ---------- pressables ----------
