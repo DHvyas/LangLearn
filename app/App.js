@@ -3,7 +3,7 @@
 // that sticks, push notifications, a daily reminder, Face ID unlock and a widget.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Linking, StyleSheet, View } from 'react-native';
+import { Linking, StyleSheet, useColorScheme, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { WebView } from 'react-native-webview';
 import * as Notifications from 'expo-notifications';
@@ -68,7 +68,7 @@ async function sendPush({ tokens, title, body }) {
 
 // Reminders for the next week at 8pm, skipping today when today's phrase already exists.
 // Re-planned every time the site reports today's state, so they stay in step.
-async function planReminders({ hasToday, turnName }) {
+async function planReminders({ hasToday, reminder }) {
   const { status } = await Notifications.getPermissionsAsync();
   if (status !== 'granted') return;
   await Notifications.cancelAllScheduledNotificationsAsync();
@@ -80,7 +80,7 @@ async function planReminders({ hasToday, turnName }) {
     await Notifications.scheduleNotificationAsync({
       content: {
         title: 'Kem cho? Kemon acho? 💌',
-        body: first && turnName ? `${turnName}'s turn to pick today's phrase.` : "Today's phrase is waiting for you two.",
+        body: first && reminder ? reminder : "Today's phrase is waiting for you two.",
         sound: 'default',
       },
       trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at },
@@ -103,16 +103,21 @@ function updateWidget(m) {
 export default function App() {
   const [boot, setBoot] = useState(null);
   const web = useRef(null);
+  const bg = { backgroundColor: useColorScheme() === 'dark' ? '#160F19' : '#FBF5EC' };
 
   useEffect(() => {
     readBoot().then(setBoot).finally(() => SplashScreen.hideAsync().catch(() => {}));
   }, []);
 
+  // Reloads re-inject `boot`, so it must follow what the site asks to keep or forget.
+  const patchBoot = useCallback((patch) => setBoot((b) => ({ ...b, ...patch })), []);
+
   const tellSite = useCallback((patch) => {
+    patchBoot(patch);
     web.current?.injectJavaScript(
       `window.__kcNative = Object.assign(window.__kcNative || {}, ${JSON.stringify(patch)}); window.dispatchEvent(new Event('kc-native')); true;`,
     );
-  }, []);
+  }, [patchBoot]);
 
   const onMessage = useCallback(async (e) => {
     if (!e.nativeEvent.url?.startsWith(SITE)) return;
@@ -129,15 +134,18 @@ export default function App() {
         case 'save-key':
           await SecureStore.setItemAsync(KEY_ITEM, m.key, { requireAuthentication: true, authenticationPrompt: 'Unlock Kem Cho' });
           await SecureStore.setItemAsync(HAS_KEY_ITEM, '1');
+          patchBoot({ savedKey: m.key });
           break;
         case 'forget-key':
           await SecureStore.deleteItemAsync(KEY_ITEM).catch(() => {});
           await SecureStore.deleteItemAsync(HAS_KEY_ITEM).catch(() => {});
+          patchBoot({ savedKey: null });
           break;
         case 'secure-set':
           if (!SECURE_NAMES.includes(m.name)) break;
           if (m.value == null) await SecureStore.deleteItemAsync(m.name);
           else await SecureStore.setItemAsync(m.name, String(m.value));
+          setBoot((b) => ({ ...b, secure: { ...b.secure, [m.name]: m.value ?? null } }));
           break;
         case 'push':
           await sendPush(m);
@@ -150,7 +158,7 @@ export default function App() {
     } catch (err) {
       console.warn('bridge message failed', m.type, err);
     }
-  }, [tellSite]);
+  }, [tellSite, patchBoot]);
 
   const onNavigate = useCallback((req) => {
     if (req.url.startsWith(SITE) || req.url.startsWith('about:') || req.url.startsWith('blob:')) return true;
@@ -158,15 +166,15 @@ export default function App() {
     return false;
   }, []);
 
-  if (!boot) return <View style={styles.root} />;
+  if (!boot) return <View style={[styles.root, bg]} />;
 
   return (
-    <View style={styles.root}>
+    <View style={[styles.root, bg]}>
       <StatusBar style="auto" />
       <WebView
         ref={web}
         source={{ uri: SITE }}
-        style={styles.root}
+        style={[styles.root, bg]}
         injectedJavaScriptBeforeContentLoaded={`window.__kcNative = ${JSON.stringify(boot)}; true;`}
         onMessage={onMessage}
         onShouldStartLoadWithRequest={onNavigate}
@@ -186,5 +194,5 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#FBF5EC' },
+  root: { flex: 1 },
 });
