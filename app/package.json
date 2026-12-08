@@ -1,0 +1,24 @@
+{
+  "name": "kem-cho",
+  "version": "1.0.0",
+  "main": "index.js",
+  "dependencies": {
+    "@bacons/apple-targets": "^5.0.0",
+    "expo": "~58.1.1",
+    "expo-constants": "~58.0.16",
+    "expo-device": "~58.0.5",
+    "expo-notifications": "~58.1.11",
+    "expo-secure-store": "~58.0.3",
+    "expo-splash-screen": "~58.0.15",
+    "expo-status-bar": "~58.0.5",
+    "react": "19.3.0",
+    "react-native": "0.88.1",
+    "react-native-webview": "14.0.1"
+  },
+  "scripts": {
+    "start": "expo start",
+    "prebuild": "expo prebuild -p ios --clean",
+    "build": "eas build -p ios --profile production --auto-submit"
+  },
+  "private": true
+}

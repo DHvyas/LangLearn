@@ -1,0 +1,50 @@
+{
+  "expo": {
+    "name": "Kem Cho",
+    "slug": "kem-cho",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "bundleIdentifier": "com.dhvyas.kemcho",
+      "supportsTablet": false,
+      "infoPlist": {
+        "NSMicrophoneUsageDescription": "Kem Cho records your voice so you can teach each other phrases.",
+        "ITSAppUsesNonExemptEncryption": false
+      },
+      "entitlements": {
+        "com.apple.security.application-groups": [
+          "group.com.dhvyas.kemcho"
+        ]
+      }
+    },
+    "plugins": [
+      [
+        "expo-secure-store",
+        {
+          "faceIDPermission": "Unlock Kem Cho with Face ID instead of typing your PIN."
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 120,
+          "backgroundColor": "#FBF5EC",
+          "dark": {
+            "image": "./assets/splash-icon.png",
+            "backgroundColor": "#160F19"
+          }
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "enableBackgroundRemoteNotifications": false
+        }
+      ],
+      "@bacons/apple-targets"
+    ]
+  }
+}
