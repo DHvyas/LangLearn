@@ -44,7 +44,11 @@
           "enableBackgroundRemoteNotifications": false
         }
       ],
-      "@bacons/apple-targets"
+      "@bacons/apple-targets",
+      "expo-router",
+      "expo-audio",
+      "expo-font",
+      "expo-image"
     ]
   }
 }
