@@ -60,8 +60,8 @@
     ],
     "scheme": "kemcho",
     "extra": {
-      "supabaseUrl": "",
-      "supabaseAnonKey": ""
+      "supabaseUrl": "https://yvxwsqrnvkdhpduxvhww.supabase.co",
+      "supabaseAnonKey": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inl2eHdzcXJudmtkaHBkdXh2aHd3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY2OTgxOTIsImV4cCI6MjExMjI3NDE5Mn0.fZi_ngmL5ut5q0mwLwOnORmbZ3H4NYmDu2xaA3gITJs"
     },
     "web": {
       "bundler": "metro",
