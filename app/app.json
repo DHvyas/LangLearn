@@ -18,7 +18,8 @@
           "group.com.dhvyas.kemcho"
         ]
       },
-      "usesAppleSignIn": true
+      "usesAppleSignIn": true,
+      "appleTeamId": "34254DF496"
     },
     "plugins": [
       [
