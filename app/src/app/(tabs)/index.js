@@ -36,9 +36,8 @@ export default function Today() {
           <View style={{ marginLeft: -10 }}><Avatar person="sohini" size={36} /></View>
         </Press>
         <View style={styles.brand}>
-          <T v="head" color={t.guStrong} style={{ fontFamily: F.displayBold }}>Kem cho</T>
-          <T v="head" color={t.muted}> × </T>
-          <T v="head" color={t.bnStrong} style={{ fontFamily: F.displayBold }}>Kemon acho</T>
+          <T v="head" color={t.bnStrong} style={{ fontFamily: F.displayBold }}>Mishti </T>
+          <T v="head" color={t.guStrong} style={{ fontFamily: F.displayBold }}>Vaat</T>
         </View>
         <IconButton name="gear" onPress={() => router.push('/settings')} label="Settings" />
       </View>

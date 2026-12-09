@@ -37,11 +37,10 @@ function Brand() {
         <View style={{ marginLeft: -12 }}><Avatar person="sohini" size={44} /></View>
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'baseline', marginTop: 14 }}>
-        <T v="display" color={t.guStrong}>Kem cho</T>
-        <T v="title" color={t.muted}> × </T>
-        <T v="display" color={t.bnStrong}>Kemon acho</T>
+        <T v="display" color={t.bnStrong}>Mishti </T>
+        <T v="display" color={t.guStrong}>Vaat</T>
       </View>
-      <T v="small" style={{ marginTop: 4 }}>Just for Dhruv & Sohini</T>
+      <T v="small" style={{ marginTop: 4 }}>Sweet talk, in Bengali and Gujarati</T>
     </View>
   );
 }
@@ -60,7 +59,7 @@ function SignIn() {
     <View style={{ alignItems: 'center' }}>
       <T v="title" style={{ textAlign: 'center' }}>Welcome to the app version</T>
       <T v="body" color={t.muted} style={{ textAlign: 'center', marginTop: 8, marginBottom: 28 }}>
-        Sign in with Apple once on this phone. Apple only confirms it's you; it shares no name or email with Kem Cho.
+        Sign in with Apple once on this phone. Apple only confirms it's you; it shares no name or email with Mishti Vaat.
       </T>
       {Platform.OS === 'ios' ? (
         <AppleAuthentication.AppleAuthenticationButton
@@ -170,7 +169,7 @@ function Offline() {
     <View style={{ alignItems: 'center' }}>
       <Icon name="cloud" size={48} color={t.muted} />
       <T v="title" style={{ textAlign: 'center', marginTop: 12 }}>Can't reach the internet</T>
-      <T v="body" color={t.muted} style={{ textAlign: 'center', marginTop: 8, marginBottom: 20 }}>The first time on a phone needs a connection. After that, Kem Cho works offline too.</T>
+      <T v="body" color={t.muted} style={{ textAlign: 'center', marginTop: 8, marginBottom: 20 }}>The first time on a phone needs a connection. After that, Mishti Vaat works offline too.</T>
       <Button title="Try again" onPress={retry} />
       <ErrorLine />
     </View>

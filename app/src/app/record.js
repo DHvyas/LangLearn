@@ -58,7 +58,7 @@ export default function Recorder() {
     stopAll();
     const perm = await requestRecordingPermissionsAsync();
     if (!perm.granted) {
-      toast('Kem Cho needs the microphone to record. Opening Settings…', { ms: 3500 });
+      toast('Mishti Vaat needs the microphone to record. Opening Settings…', { ms: 3500 });
       if (Platform.OS === 'ios') setTimeout(() => Linking.openSettings(), 1200);
       return;
     }

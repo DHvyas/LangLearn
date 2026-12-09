@@ -85,7 +85,7 @@ export default function Settings() {
 
         <View style={{ flexDirection: 'row', gap: 10 }}>
           <Button kind="ghost" icon="lock" title="Lock" style={{ flex: 1 }}
-            onPress={() => confirm('Lock Kem Cho?', 'You\'ll need the PIN to open it again on this phone.', async () => { router.back(); await lock(); }, 'Lock')} />
+            onPress={() => confirm('Lock Mishti Vaat?', 'You\'ll need the PIN to open it again on this phone.', async () => { router.back(); await lock(); }, 'Lock')} />
           <Button kind="ghost" title="Forget phone" color={t.bad} style={{ flex: 1 }}
             onPress={() => confirm('Forget this phone?', 'Signs out and removes everything from this phone. Nothing is deleted for the two of you.', async () => { router.back(); await forgetPhone(); }, 'Forget')} />
         </View>

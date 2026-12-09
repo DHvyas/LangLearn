@@ -86,7 +86,7 @@ struct PhraseView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("💌").font(.title2)
                 Spacer(minLength: 0)
-                Text("Open Kem Cho to see today's phrase")
+                Text("Open Mishti Vaat to see today's phrase")
                     .font(.system(.footnote, design: .serif).weight(.semibold))
                     .foregroundStyle(Color("Ink"))
             }

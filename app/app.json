@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Kem Cho",
+    "name": "Mishti Vaat",
     "slug": "kem-cho",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -10,7 +10,7 @@
       "bundleIdentifier": "com.dhvyas.kemcho",
       "supportsTablet": false,
       "infoPlist": {
-        "NSMicrophoneUsageDescription": "Kem Cho records your voice so you can teach each other phrases.",
+        "NSMicrophoneUsageDescription": "Mishti Vaat records your voice so you can teach each other phrases.",
         "ITSAppUsesNonExemptEncryption": false
       },
       "entitlements": {
@@ -25,7 +25,7 @@
       [
         "expo-secure-store",
         {
-          "faceIDPermission": "Unlock Kem Cho with Face ID instead of typing your PIN."
+          "faceIDPermission": "Unlock Mishti Vaat with Face ID instead of typing your PIN."
         }
       ],
       [

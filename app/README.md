@@ -1,4 +1,4 @@
-# Kem Cho for iPhone
+# Mishti Vaat for iPhone
 
 A real iPhone app for the two of you: native screens, sheets you swipe away, haptics,
 your own voices playing even on silent, and it works offline.
@@ -98,7 +98,7 @@ No TestFlight and no App Review. Each build keeps working for about a year.
 
 **Then the other one:** Continue with Apple, pick who you are (only your name is left), type the PIN.
 
-After that it's Face ID. To add the widget: long-press the home screen → **+** → Kem Cho.
+After that it's Face ID. To add the widget: long-press the home screen → **+** → Mishti Vaat.
 
 ## Keeping it running
 

@@ -2,7 +2,7 @@
 module.exports = (config) => ({
   type: 'widget',
   name: 'KemChoWidget',
-  displayName: 'Kem Cho',
+  displayName: 'Mishti Vaat',
   icon: '../../assets/icon.png',
   deploymentTarget: '17.0',
   colors: {

@@ -34,7 +34,7 @@ export async function canUseFaceID() {
 
 export async function confirmItsYou() {
   try {
-    const r = await LocalAuthentication.authenticateAsync({ promptMessage: 'Unlock Kem Cho', fallbackLabel: 'Use passcode' });
+    const r = await LocalAuthentication.authenticateAsync({ promptMessage: 'Unlock Mishti Vaat', fallbackLabel: 'Use passcode' });
     return r.success;
   } catch {
     return false;
