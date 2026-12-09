@@ -16,7 +16,7 @@ import { DEMO, SUPABASE_URL, SUPABASE_ANON_KEY } from './config';
 import { kv, getJSON, setJSON, clearAll } from './storage';
 import { blobs, readUri, wipeFiles } from './files';
 import * as keychain from './keychain';
-import { deriveKey } from './webkit';
+import { deriveKey, convertLegacy } from './webkit';
 import { playBytes, speak, stopAll } from './audio';
 import { setupNotifications, pushToken, sendPush, planReminders, updateWidget, onNotificationAction } from './notify';
 import { toast } from './toast';
@@ -25,11 +25,11 @@ import { supabase, signInWithApple, hasSession } from './supabase';
 import { supabaseBackend } from '../backend/supabase';
 import { createDemo, DEMO_PIN } from './demo';
 
-import { setRandomSource, verifyCheck, memberProof, makeCheck, newSalt, sealJSON } from '../core/crypto';
+import { setRandomSource, verifyCheck, memberProof, makeCheck, newSalt, sealJSON, bytesToB64, b64ToBytes } from '../core/crypto';
 import { createStore } from '../core/store';
-import { PEOPLE, LANGS, other, today, uid, widgetFeed, blobPaths, GALLERY, US_PHOTO } from '../core/model';
+import { PEOPLE, LANGS, other, today, uid, widgetFeed, blobPaths, legacyAudio, GALLERY, US_PHOTO } from '../core/model';
 import { grade as gradeCard } from '../core/practice';
-import { createOp, editOp, deleteOp, setAudioOp, addAttemptOp, reactOp } from '../core/ops';
+import { createOp, editOp, deleteOp, setAudioOp, addAttemptOp, reactOp, swapFileOp } from '../core/ops';
 import { migrateFromSite, readOldMeta } from '../core/migrate';
 import starters from '../core/starters.json';
 
@@ -144,14 +144,36 @@ export function SessionProvider({ children, onOpen }) {
     });
     await store.current.load();
     setPhase('ready');
-    store.current.refresh().then(() => {
-      // Keep voices and photos on the phone so they play offline.
+    store.current.refresh().then(async () => {
+      // Old website voice notes first, so they're quick to play; then keep everything on the phone for offline.
+      await convertOldVoices(store.current);
       const paths = [US_PHOTO, ...GALLERY, PEOPLE.dhruv.photo, PEOPLE.sohini.photo, ...store.current.phrases.flatMap(blobPaths)];
       store.current.prefetch(paths);
     }).catch(() => {});
     store.current.live();
     registerDevice(person);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Voice notes from the old website are WebM, which iPhones can only play through the hidden browser,
+  // slowly. Convert each one once, upload the copy and point the phrase at it. The original file
+  // stays in storage. Either phone can do it; if both do, the second swap simply finds nothing to swap.
+  async function convertOldVoices(s) {
+    if (Platform.OS !== 'ios' || DEMO) return;
+    let done = 0;
+    for (const item of legacyAudio(s.phrases)) {
+      if (store.current !== s) return; // locked or switched in the meantime
+      if (!legacyAudio(s.phrases).some((x) => x.path === item.path)) continue; // the other phone got there first
+      try {
+        const out = await convertLegacy(bytesToB64(await s.readFile(item.path)), item.mime);
+        const path = `data/audio/${uid('a')}.enc`;
+        await s.addFile(path, b64ToBytes(out.b64), swapFileOp(item.id, item.path, path, out.mime));
+        done++;
+      } catch (e) {
+        console.warn('could not convert', item.path, e);
+      }
+    }
+    if (done) console.log(`converted ${done} old voice note${done > 1 ? 's' : ''}`);
+  }
 
   async function registerDevice(person) {
     try {

@@ -7,7 +7,7 @@ import { webcrypto } from 'node:crypto';
 import * as C from '../src/core/crypto.js';
 import * as M from '../src/core/model.js';
 import * as P from '../src/core/practice.js';
-import { applyOp, applyOps, createOp, editOp, setAudioOp, addAttemptOp, reactOp, deleteOp } from '../src/core/ops.js';
+import { applyOp, applyOps, createOp, editOp, setAudioOp, addAttemptOp, reactOp, deleteOp, swapFileOp } from '../src/core/ops.js';
 import { createStore } from '../src/core/store.js';
 import { migrateFromSite, PHOTOS } from '../src/core/migrate.js';
 import { createMemoryServer, memoryBackend } from '../src/backend/memory.js';
@@ -320,4 +320,30 @@ test('migration copies phrases and files as-is, and is safe to run twice', async
   assert.equal(r2.added, 0);
   assert.equal(r2.copied, 0);
   assert.equal(r2.skipped, 2 + PHOTOS.length);
+});
+
+// ---------- converting old voice notes ----------
+
+test('old WebM notes are found and swapped once, without touching newer recordings', () => {
+  const base = {
+    id: 'p1', english: 'Hello', gu: { roman: 'Kem cho' }, bn: { roman: 'Kemon acho' },
+    audio: { gu: { path: 'data/audio/old-gu.enc', mime: 'audio/webm', by: 'dhruv' }, bn: { path: 'data/audio/old-bn.enc', mime: 'audio/webm', by: 'sohini' } },
+    attempts: [{ id: 't1', by: 'sohini', lang: 'gu', path: 'data/audio/old-try.enc', mime: 'audio/webm' }, { id: 't2', path: 'data/audio/new-try.enc', mime: 'audio/mp4' }],
+  };
+  assert.deepEqual(M.legacyAudio([base]).map((x) => x.path), ['data/audio/old-gu.enc', 'data/audio/old-bn.enc', 'data/audio/old-try.enc']);
+
+  const swap = swapFileOp('p1', 'data/audio/old-gu.enc', 'data/audio/new-gu.enc', 'audio/wav');
+  const once = applyOp(base, swap);
+  assert.deepEqual(once.audio.gu, { path: 'data/audio/new-gu.enc', mime: 'audio/wav', by: 'dhruv', was: 'data/audio/old-gu.enc' });
+  assert.equal(once.audio.bn.path, 'data/audio/old-bn.enc');
+  assert.deepEqual(applyOp(once, swap), once, 'replaying the swap changes nothing');
+
+  // A fresh recording replaced the old one before the swap arrived: the fresh one stays.
+  const rerecorded = applyOp(base, setAudioOp('p1', 'gu', { path: 'data/audio/fresh.enc', mime: 'audio/mp4', by: 'dhruv' }));
+  assert.equal(applyOp(rerecorded, swap).audio.gu.path, 'data/audio/fresh.enc');
+
+  const tries = applyOp(base, swapFileOp('p1', 'data/audio/old-try.enc', 'data/audio/conv-try.enc', 'audio/wav'));
+  assert.equal(tries.attempts[0].path, 'data/audio/conv-try.enc');
+  assert.equal(tries.attempts[1].path, 'data/audio/new-try.enc');
+  assert.deepEqual(M.legacyAudio([applyOps(base, [swap, swapFileOp('p1', 'data/audio/old-bn.enc', 'x', 'audio/wav'), swapFileOp('p1', 'data/audio/old-try.enc', 'y', 'audio/wav')])]), []);
 });

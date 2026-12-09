@@ -174,6 +174,16 @@ export function daysTogether(phrases, now = new Date()) {
   return Math.round((new Date(today(now) + 'T12:00') - new Date(list[0].date + 'T12:00')) / 864e5) + 1;
 }
 
+// Voice notes and tries recorded on the old website, in a format iPhones can't play natively.
+export function legacyAudio(phrases) {
+  const out = [];
+  for (const p of phrases) {
+    const files = [...Object.values(p.audio || {}), ...(p.attempts || [])];
+    for (const a of files) if (a?.path && a.mime === 'audio/webm') out.push({ id: p.id, path: a.path, mime: a.mime });
+  }
+  return out;
+}
+
 // Every encrypted file a phrase points at (voices and tries).
 export function blobPaths(p) {
   const out = [];

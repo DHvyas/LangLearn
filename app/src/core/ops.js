@@ -34,6 +34,14 @@ export function applyOp(p, op) {
         attempts: (p.attempts || []).map((a) => (a.id === op.attemptId ? { ...a, reaction: op.reaction, reactedAt: op.at } : a)),
       };
     }
+    case 'swapFile': {
+      // Points whatever still uses the old file at the new one. If a new recording replaced it
+      // in the meantime, nothing matches and the newer recording stays.
+      if (!p) return null;
+      const swap = (a) => (a && a.path === op.from ? { ...a, path: op.to, mime: op.mime, was: op.from } : a);
+      const audio = Object.fromEntries(Object.entries(p.audio || {}).map(([k, a]) => [k, swap(a)]));
+      return { ...p, audio, attempts: (p.attempts || []).map(swap) };
+    }
     case 'delete':
       return null;
     default:
@@ -53,3 +61,4 @@ export const setAudioOp = (id, lang, audio) => ({ type: 'setAudio', id, lang, au
 export const addAttemptOp = (id, attempt) => ({ type: 'addAttempt', id, attempt });
 export const reactOp = (id, attemptId, reaction) => ({ type: 'react', id, attemptId, reaction, at: now() });
 export const deleteOp = (id) => ({ type: 'delete', id });
+export const swapFileOp = (id, from, to, mime) => ({ type: 'swapFile', id, from, to, mime });
