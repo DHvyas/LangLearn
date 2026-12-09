@@ -10,6 +10,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 import * as Network from 'expo-network';
+import * as ImagePicker from 'expo-image-picker';
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ExpoCrypto from 'expo-crypto';
 
 import { DEMO, SUPABASE_URL, SUPABASE_ANON_KEY } from './config';
@@ -27,9 +29,9 @@ import { createDemo, DEMO_PIN } from './demo';
 
 import { setRandomSource, verifyCheck, memberProof, makeCheck, newSalt, sealJSON, bytesToB64, b64ToBytes } from '../core/crypto';
 import { createStore } from '../core/store';
-import { PEOPLE, LANGS, other, today, uid, widgetFeed, blobPaths, legacyAudio, GALLERY, US_PHOTO } from '../core/model';
+import { PEOPLE, LANGS, other, today, uid, widgetFeed, blobPaths, legacyAudio, GALLERY, US_PHOTO, SHARED_ID, EMPTY_SHARED } from '../core/model';
 import { grade as gradeCard } from '../core/practice';
-import { createOp, editOp, deleteOp, setAudioOp, addAttemptOp, reactOp, swapFileOp } from '../core/ops';
+import { createOp, editOp, deleteOp, setAudioOp, addAttemptOp, reactOp, swapFileOp, setSharedOp, addPhotoOp, removePhotoOp } from '../core/ops';
 import { migrateFromSite, readOldMeta } from '../core/migrate';
 import starters from '../core/starters.json';
 
@@ -55,6 +57,7 @@ export function SessionProvider({ children, onOpen }) {
   const [vault, setVault] = useState(null);   // { vault, taken, me } from the server
   const [me, setMe] = useState(null);
   const [phrases, setPhrases] = useState([]);
+  const [shared, setShared] = useState(EMPTY_SHARED);
   const [status, setStatus] = useState({ pending: 0, online: true });
   const [prefs, setPrefs] = useState({ srs: { gu: {}, bn: {} }, practiced: [], best: {}, seen: [], faceId: true, reminders: true });
   const [importing, setImporting] = useState(null);
@@ -136,8 +139,9 @@ export function SessionProvider({ children, onOpen }) {
       key: key.current,
       me: person,
       log: (...a) => console.warn('[sync]', ...a),
-      onChange: ({ phrases: list, status: st, news }) => {
+      onChange: ({ phrases: list, shared: sh, status: st, news }) => {
         setPhrases(list);
+        if (sh) setShared(sh);
         setStatus(st);
         if (news) { toast(news, { ms: 4000 }); haptics.bump(); }
       },
@@ -147,7 +151,7 @@ export function SessionProvider({ children, onOpen }) {
     store.current.refresh().then(async () => {
       // Old website voice notes first, so they're quick to play; then keep everything on the phone for offline.
       await convertOldVoices(store.current);
-      const paths = [US_PHOTO, ...GALLERY, PEOPLE.dhruv.photo, PEOPLE.sohini.photo, ...store.current.phrases.flatMap(blobPaths)];
+      const paths = [US_PHOTO, ...GALLERY, PEOPLE.dhruv.photo, PEOPLE.sohini.photo, ...store.current.shared.photos.map((x) => x.path), ...store.current.phrases.flatMap(blobPaths)];
       store.current.prefetch(paths);
     }).catch(() => {});
     store.current.live();
@@ -454,6 +458,46 @@ export function SessionProvider({ children, onOpen }) {
     });
   }, []);
 
+  // ---------- things you share: wedding date and album ----------
+
+  // The shared record is created on first use; replaying the create is harmless.
+  const withShared = (...ops) => [createOp({ ...EMPTY_SHARED }), ...ops];
+
+  const setWeddingDate = useCallback(async (date) => {
+    await store.current.change(...withShared(setSharedOp(SHARED_ID, { weddingDate: date || null })));
+  }, []);
+
+  // Pick photos, shrink them to a sensible size, encrypt and add them to the album.
+  const addPhotos = useCallback(async () => {
+    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: true, selectionLimit: 10, quality: 1 });
+    if (res.canceled || !res.assets?.length) return 0;
+    let n = 0;
+    for (const asset of res.assets) {
+      try {
+        const ctx = ImageManipulator.manipulate(asset.uri);
+        if ((asset.width || 0) > 1600) ctx.resize({ width: 1600 });
+        const img = await ctx.renderAsync();
+        const out = await img.saveAsync({ format: SaveFormat.JPEG, compress: 0.82 });
+        const bytes = await readUri(out.uri);
+        const path = `data/photos/${uid('ph')}.enc`;
+        const photo = { id: uid('ph'), path, by: me, at: new Date().toISOString(), w: out.width, h: out.height };
+        await store.current.addFile(path, bytes, ...withShared(addPhotoOp(SHARED_ID, photo)));
+        n++;
+      } catch (e) {
+        console.warn('could not add photo', e);
+      }
+    }
+    if (n) {
+      haptics.yay();
+      notifyPartner(`${PEOPLE[me].name} added ${n === 1 ? 'a photo' : `${n} photos`} to your album 📸`, 'Open Us to see.', { kind: 'photo' });
+    }
+    return n;
+  }, [me, notifyPartner]);
+
+  const removePhoto = useCallback(async (photoId) => {
+    await store.current.change(...withShared(removePhotoOp(SHARED_ID, photoId)));
+  }, []);
+
   const setSetting = useCallback(async (name, value) => {
     const s = { ...(await getJSON('settings', {})), [name]: value };
     await setJSON('settings', s);
@@ -494,13 +538,13 @@ export function SessionProvider({ children, onOpen }) {
   }, [phase, pendingAction, phrases.length, handleAction]);
 
   const value = useMemo(() => ({
-    phase, error, setError, vault, me, partner: me ? other(me) : null, phrases, status, prefs, importing,
+    phase, error, setError, vault, me, partner: me ? other(me) : null, phrases, shared, status, prefs, importing, setWeddingDate, addPhotos, removePhoto,
     demo: DEMO, demoPin: DEMO ? DEMO_PIN : null,
     signIn, setup, unlockWithPin, unlockWithFaceID, lock, forgetPhone, retry: decide,
     byId, addPhrase, editPhrase, deletePhrase, react, saveRecording,
     play, playAttempt, readFile, grade, markPracticed, recordBest, markSeen, setSetting, importAgain,
     sync: () => store.current?.refresh().catch(() => toast("Can't reach the internet right now.")),
-  }), [phase, error, vault, me, phrases, status, prefs, importing, signIn, setup, unlockWithPin, unlockWithFaceID, lock, forgetPhone, decide, byId, addPhrase, editPhrase, deletePhrase, react, saveRecording, play, playAttempt, readFile, grade, markPracticed, recordBest, markSeen, setSetting, importAgain]);
+  }), [phase, error, vault, me, phrases, shared, status, prefs, importing, setWeddingDate, addPhotos, removePhoto, signIn, setup, unlockWithPin, unlockWithFaceID, lock, forgetPhone, decide, byId, addPhrase, editPhrase, deletePhrase, react, saveRecording, play, playAttempt, readFile, grade, markPracticed, recordBest, markSeen, setSetting, importAgain]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

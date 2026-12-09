@@ -77,11 +77,11 @@ function Row({ p, box }) {
       <View style={{ flex: 1, minWidth: 0 }}>
         <View style={{ flexDirection: 'row', gap: 6, alignItems: 'baseline' }}>
           {p.date ? <T v="small" style={{ fontSize: 12 }}>{fmtDate(p.date)}</T> : null}
-          <T v="strong" numberOfLines={1} style={{ flex: 1 }}>{p.english}</T>
+          <T v="strong" numberOfLines={2} style={{ flex: 1 }}>{p.english}</T>
         </View>
-        <View style={{ flexDirection: 'row', gap: 10, marginTop: 2 }}>
-          <T v="small" color={t.guStrong} numberOfLines={1} style={{ fontFamily: F.bold, flexShrink: 1 }}>{p.gu?.roman || '…'}</T>
-          <T v="small" color={t.bnStrong} numberOfLines={1} style={{ fontFamily: F.bold, flexShrink: 1 }}>{p.bn?.roman || '…'}</T>
+        <View style={{ marginTop: 3, gap: 1 }}>
+          <T v="small" color={p.gu?.roman ? t.guStrong : t.muted} numberOfLines={2} style={{ fontFamily: F.bold }}>{p.gu?.roman || 'Gujarati to come…'}</T>
+          <T v="small" color={p.bn?.roman ? t.bnStrong : t.muted} numberOfLines={2} style={{ fontFamily: F.bold }}>{p.bn?.roman || 'Bengali to come…'}</T>
         </View>
       </View>
       <View style={{ alignItems: 'flex-end', gap: 6 }}>

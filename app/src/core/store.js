@@ -9,7 +9,7 @@
 
 import { sealJSON, openJSON, encryptBytes, decryptBytes } from './crypto.js';
 import { applyOps } from './ops.js';
-import { whatsNew } from './model.js';
+import { whatsNew, isShared, SHARED_ID, EMPTY_SHARED } from './model.js';
 
 const ROWS = 'rows.v1';
 const OUTBOX = 'outbox.v1';
@@ -21,6 +21,7 @@ export function createStore({ backend, kv, blobs, key, me, onChange = () => {}, 
   let seq = 0;
   const decoded = new Map();  // id -> { version, phrase }
   let view = [];
+  let shared = EMPTY_SHARED;
   let flushing = null;
   let status = { pending: 0, online: true, syncedAt: null, error: null };
   let unsubscribe = null;
@@ -48,9 +49,11 @@ export function createStore({ backend, kv, blobs, key, me, onChange = () => {}, 
   function computeView() {
     const ids = new Set([...rows.keys(), ...outbox.filter((x) => x.op).map((x) => x.op.id)]);
     const out = [];
+    shared = EMPTY_SHARED;
     for (const id of ids) {
       const p = applyOps(decodeRow(rows.get(id)), pendingFor(id));
-      if (p) out.push(p);
+      if (!p) continue;
+      if (isShared(id)) { if (id === SHARED_ID) shared = { ...EMPTY_SHARED, ...p }; } else out.push(p);
     }
     out.sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || '') || a.id.localeCompare(b.id));
     return out;
@@ -60,7 +63,7 @@ export function createStore({ backend, kv, blobs, key, me, onChange = () => {}, 
     const before = view;
     view = computeView();
     status = { ...status, pending: outbox.length };
-    onChange({ phrases: view, status, news: news === true ? whatsNew(before, view, me) : news });
+    onChange({ phrases: view, shared, status, news: news === true ? whatsNew(before, view, me) : news });
   }
 
   // ---------- persistence ----------
@@ -261,6 +264,7 @@ export function createStore({ backend, kv, blobs, key, me, onChange = () => {}, 
     readFile,
     prefetch,
     get phrases() { return view; },
+    get shared() { return shared; },
     get status() { return status; },
     byId: (id) => view.find((p) => p.id === id) || null,
   };

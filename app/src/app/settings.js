@@ -9,12 +9,15 @@ import { canUseFaceID } from '../lib/keychain';
 import { PEOPLE, LANGS } from '../core/model';
 import { T, Press, Button, Avatar, Card } from '../components/ui';
 import * as haptics from '../lib/haptics';
+import WeddingSheet from '../components/WeddingSheet';
+import Icon from '../components/Icon';
 
 export default function Settings() {
   const t = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { me, status, prefs, setSetting, lock, forgetPhone, importAgain, importing, sync, demo } = useSession();
+  const { me, status, prefs, setSetting, lock, forgetPhone, importAgain, importing, sync, demo, shared } = useSession();
+  const [dateOpen, setDateOpen] = useState(false);
   const [voices, setVoices] = useState(null);
   const [faceId, setFaceId] = useState(false);
 
@@ -39,6 +42,7 @@ export default function Settings() {
           <T v="strong" color={t.plum} style={{ fontFamily: F.heavy }}>Done</T>
         </Press>
       </View>
+      <WeddingSheet open={dateOpen} onClose={() => setDateOpen(false)} />
       <ScrollView contentContainerStyle={{ padding: S.gutter, paddingBottom: insets.bottom + 40, gap: 14 }}>
         <Card style={styles.row}>
           <Avatar person={me} size={52} />
@@ -56,6 +60,17 @@ export default function Settings() {
           <T v="small">{synced ? `Last synced at ${synced}. ` : ''}Changes from {PEOPLE[me === 'dhruv' ? 'sohini' : 'dhruv'].name} appear instantly while the app is open.</T>
           <Button small kind="ghost" title="Sync now" onPress={sync} style={{ alignSelf: 'flex-start', marginTop: 10 }} />
         </Card>
+
+        <Press onPress={() => setDateOpen(true)} scale={0.98}>
+          <Card style={styles.row}>
+            <T style={{ fontSize: 26 }}>💍</T>
+            <View style={{ flex: 1 }}>
+              <T v="strong">Wedding date</T>
+              <T v="small">{shared.weddingDate ? new Date(shared.weddingDate + 'T12:00').toLocaleDateString('en-US', { weekday: 'short', month: 'long', day: 'numeric', year: 'numeric' }) : 'Not set. Add it for a countdown on both phones.'}</T>
+            </View>
+            <Icon name="chevron" size={18} color={t.muted} />
+          </Card>
+        </Press>
 
         <Card style={{ gap: 14 }}>
           {faceId ? (

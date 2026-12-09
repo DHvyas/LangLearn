@@ -42,6 +42,17 @@ export function applyOp(p, op) {
       const audio = Object.fromEntries(Object.entries(p.audio || {}).map(([k, a]) => [k, swap(a)]));
       return { ...p, audio, attempts: (p.attempts || []).map(swap) };
     }
+    case 'setShared':
+      return { ...(p || {}), ...op.fields };
+    case 'addPhoto': {
+      if (!p) return null;
+      const photos = p.photos || [];
+      if (photos.some((x) => x.id === op.photo.id)) return p;
+      return { ...p, photos: [...photos, op.photo] };
+    }
+    case 'removePhoto':
+      if (!p) return null;
+      return { ...p, photos: (p.photos || []).filter((x) => x.id !== op.photoId) };
     case 'delete':
       return null;
     default:
@@ -61,4 +72,7 @@ export const setAudioOp = (id, lang, audio) => ({ type: 'setAudio', id, lang, au
 export const addAttemptOp = (id, attempt) => ({ type: 'addAttempt', id, attempt });
 export const reactOp = (id, attemptId, reaction) => ({ type: 'react', id, attemptId, reaction, at: now() });
 export const deleteOp = (id) => ({ type: 'delete', id });
+export const setSharedOp = (id, fields) => ({ type: 'setShared', id, fields });
+export const addPhotoOp = (id, photo) => ({ type: 'addPhoto', id, photo });
+export const removePhotoOp = (id, photoId) => ({ type: 'removePhoto', id, photoId });
 export const swapFileOp = (id, from, to, mime) => ({ type: 'swapFile', id, from, to, mime });

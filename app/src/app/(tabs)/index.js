@@ -4,7 +4,7 @@ import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme, F, S, langColor } from '../../lib/theme';
 import { useSession } from '../../lib/session';
-import { PEOPLE, LANGS, greeting, todayInfo, inboxItems, shuffle } from '../../core/model';
+import { PEOPLE, LANGS, greeting, todayInfo, inboxItems, shuffle, daysUntil } from '../../core/model';
 import { dueList } from '../../core/practice';
 import { T, Card, Press, Button, Avatar, IconButton, SectionTitle, SyncPill } from '../../components/ui';
 import PhraseCard from '../../components/PhraseCard';
@@ -14,7 +14,8 @@ export default function Today() {
   const t = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { me, partner, phrases, prefs, sync } = useSession();
+  const { me, partner, phrases, prefs, sync, shared } = useSession();
+  const wedding = daysUntil(shared.weddingDate);
   const [refreshing, setRefreshing] = useState(false);
   const info = todayInfo(phrases, me);
   const g = greeting(me);
@@ -43,19 +44,19 @@ export default function Today() {
       </View>
       <SyncPill />
 
-      <View style={{ marginTop: 22 }}>
-        <T v="small">{g.meaning} in {LANGS[g.lang].name}, from {PEOPLE[partner].name}</T>
-        <T v="hero" style={{ marginTop: 4 }}>
-          <T v="hero" color={langColor(t, g.lang).strong}>{g.text}</T>, {PEOPLE[me].name}!
+      <View style={{ marginTop: 18 }}>
+        <T v="display">
+          <T v="display" color={langColor(t, g.lang).strong}>{g.text}</T>, {PEOPLE[me].name}!
         </T>
+        <T v="small" style={{ marginTop: 2 }}>{g.meaning} in {LANGS[g.lang].name}, from {PEOPLE[partner].name}</T>
         <View style={styles.stats}>
-          <Stat n={info.streak} label="day streak 🔥" />
-          <Stat n={info.sharedCount} label="shared" />
-          <Stat n={due} label="to review" onPress={() => router.navigate('/practice')} />
+          {info.streak ? <Stat n={info.streak} label={`day streak 🔥`} /> : null}
+          {due ? <Stat n={due} label="to review" onPress={() => router.navigate('/practice')} /> : null}
+          {wedding !== null && wedding >= 0 ? <Stat n={wedding || '💍'} label={wedding ? 'days to the wedding 💍' : 'wedding day!'} onPress={() => router.navigate('/us')} /> : null}
         </View>
       </View>
 
-      <View style={{ marginTop: 22 }}>
+      <View style={{ marginTop: 18 }}>
         {info.phrase ? (
           <PhraseCard p={info.phrase} hero />
         ) : (

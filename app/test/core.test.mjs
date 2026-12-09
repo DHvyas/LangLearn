@@ -347,3 +347,42 @@ test('old WebM notes are found and swapped once, without touching newer recordin
   assert.equal(tries.attempts[1].path, 'data/audio/new-try.enc');
   assert.deepEqual(M.legacyAudio([applyOps(base, [swap, swapFileOp('p1', 'data/audio/old-bn.enc', 'x', 'audio/wav'), swapFileOp('p1', 'data/audio/old-try.enc', 'y', 'audio/wav')])]), []);
 });
+
+// ---------- the shared "us" record ----------
+
+test('the shared record syncs like a phrase but stays out of the phrase list', async () => {
+  const { setSharedOp, addPhotoOp, removePhotoOp } = await import('../src/core/ops.js');
+  const { d, s: so } = await setup();
+  const a = d.store, b = so.store;
+  await a.load(); await b.load();
+  const init = () => createOp({ ...M.EMPTY_SHARED });
+  await a.change(init(), setSharedOp(M.SHARED_ID, { weddingDate: '2027-02-14' }));
+  await b.change(init(), addPhotoOp(M.SHARED_ID, { id: 'ph1', path: 'data/photos/x.enc', by: 'sohini' }));
+  await a.flush(); await b.flush(); await a.refresh(); await b.refresh();
+  for (const st of [a, b]) {
+    assert.equal(st.shared.weddingDate, '2027-02-14');
+    assert.deepEqual(st.shared.photos.map((x) => x.id), ['ph1']);
+    assert.ok(st.phrases.every((p) => !M.isShared(p.id)));
+  }
+  await a.change(init(), removePhotoOp(M.SHARED_ID, 'ph1'));
+  await a.flush(); await b.refresh();
+  assert.deepEqual(b.shared.photos, []);
+});
+
+test('our story and this week are worked out from the phrases', () => {
+  const now = new Date('2027-01-20T10:00:00');
+  const phrases = Array.from({ length: 12 }, (_, i) => ({
+    id: 'p' + i, english: 'Phrase ' + i, date: `2027-01-${String(i + 1).padStart(2, '0')}`, addedBy: i % 2 ? 'sohini' : 'dhruv',
+    createdAt: `2027-01-${String(i + 1).padStart(2, '0')}T09:00:00`, audio: {}, attempts: [],
+  }));
+  phrases[2].audio.gu = { path: 'x', by: 'dhruv', at: '2027-01-03T10:00:00' };
+  phrases[11].attempts.push({ id: 't', by: 'sohini', lang: 'gu', at: '2027-01-15T10:00:00', reaction: 'shabash', reactedAt: '2027-01-15T11:00:00' });
+  const story = M.ourStory(phrases, now);
+  assert.deepEqual(story.items.map((x) => x.title), ['Day one', 'First voice note', 'A whole week in a row', '10 phrases', 'First try', 'First shabash']);
+  assert.deepEqual(story.next, { n: 25, left: 13 });
+  const week = M.thisWeek(phrases, now);
+  assert.equal(week.sohini.tries, 1);
+  assert.equal(week.dhruv.taught, 0);
+  assert.equal(week.lead, 'sohini');
+  assert.equal(M.daysUntil('2027-02-14', now), 25);
+});

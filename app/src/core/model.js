@@ -174,6 +174,76 @@ export function daysTogether(phrases, now = new Date()) {
   return Math.round((new Date(today(now) + 'T12:00') - new Date(list[0].date + 'T12:00')) / 864e5) + 1;
 }
 
+// ---------- the shared "us" record ----------
+// One extra encrypted row, synced like a phrase, for things you both share: the wedding date and the album.
+export const SHARED_ID = '_us';
+export const isShared = (id) => typeof id === 'string' && id.startsWith('_');
+export const EMPTY_SHARED = { id: SHARED_ID, kind: 'us', photos: [], createdAt: '' };
+
+export function daysUntil(date, now = new Date()) {
+  if (!date) return null;
+  return Math.round((new Date(date + 'T12:00') - new Date(today(now) + 'T12:00')) / 864e5);
+}
+
+const dayOf = (iso) => (iso ? localDate(new Date(iso)) : null);
+
+// What each of you did in the last 7 days, for a little friendly competition.
+export function thisWeek(phrases, now = new Date()) {
+  const from = addDays(-6, now);
+  const inWeek = (d) => d && d >= from && d <= today(now);
+  const out = {};
+  for (const id of Object.keys(PEOPLE)) out[id] = { taught: 0, voices: 0, tries: 0, shabash: 0 };
+  for (const p of phrases) {
+    if (p.addedBy && out[p.addedBy] && inWeek(p.date || dayOf(p.createdAt))) out[p.addedBy].taught++;
+    for (const a of Object.values(p.audio || {})) if (a?.by && out[a.by] && inWeek(dayOf(a.at))) out[a.by].voices++;
+    for (const a of p.attempts || []) {
+      if (out[a.by] && inWeek(dayOf(a.at))) out[a.by].tries++;
+      if (a.reaction === 'shabash' && out[a.by] && inWeek(dayOf(a.reactedAt))) out[a.by].shabash++;
+    }
+  }
+  const score = (x) => x.taught * 3 + x.voices * 2 + x.tries;
+  const [a, b] = Object.keys(PEOPLE);
+  const lead = score(out[a]) === score(out[b]) ? null : score(out[a]) > score(out[b]) ? a : b;
+  return { ...out, lead, quiet: !score(out[a]) && !score(out[b]) };
+}
+
+// Firsts and round numbers, worked out from what you've already done. Oldest first.
+export function ourStory(phrases, now = new Date()) {
+  const list = dated(phrases);
+  const items = [];
+  const push = (date, emoji, title, detail, who) => { if (date) items.push({ date, emoji, title, detail, who }); };
+  if (list.length) push(list[0].date, '🌱', 'Day one', `"${list[0].english}"`, list[0].addedBy);
+
+  const firstOf = (pick) => {
+    let best = null;
+    for (const p of phrases) for (const x of pick(p)) if (x.at && (!best || x.at < best.at)) best = { ...x, p };
+    return best;
+  };
+  const v = firstOf((p) => Object.entries(p.audio || {}).filter(([, a]) => a?.at).map(([lang, a]) => ({ ...a, lang })));
+  if (v) push(dayOf(v.at), '🎙️', 'First voice note', `${PEOPLE[v.by]?.name || 'One of you'} said "${v.p.english}" in ${LANGS[v.lang].name}`, v.by);
+  const t = firstOf((p) => (p.attempts || []).filter((a) => a.at));
+  if (t) push(dayOf(t.at), '🗣️', 'First try', `${PEOPLE[t.by]?.name || 'One of you'} tried "${t.p.english}" in ${LANGS[t.lang]?.name || 'the other language'}`, t.by);
+  const s = firstOf((p) => (p.attempts || []).filter((a) => a.reaction === 'shabash' && a.reactedAt).map((a) => ({ ...a, at: a.reactedAt })));
+  if (s) push(dayOf(s.at), '👏', 'First shabash', `For ${PEOPLE[s.by]?.name || 'a try'}'s "${s.p.english}"`, s.by);
+
+  const goals = [10, 25, 50, 100, 200, 365];
+  for (const n of goals) if (list.length >= n) push(list[n - 1].date, '🎉', `${n} phrases`, `Reached with "${list[n - 1].english}"`, list[n - 1].addedBy);
+
+  // Streak milestones: the day a run of daily phrases first hit 7 and 30 days.
+  const days = [...new Set(list.map((p) => p.date))].sort();
+  let run = 0;
+  const hit = {};
+  for (let i = 0; i < days.length; i++) {
+    run = i && addDays(1, new Date(days[i - 1] + 'T12:00')) === days[i] ? run + 1 : 1;
+    for (const n of [7, 30, 100]) if (run === n && !hit[n]) hit[n] = days[i];
+  }
+  for (const n of [7, 30, 100]) push(hit[n], '🔥', n === 7 ? 'A whole week in a row' : `${n} days in a row`, 'A phrase every single day', null);
+
+  items.sort((a, b) => a.date.localeCompare(b.date));
+  const nextGoal = goals.find((n) => list.length < n);
+  return { items, next: nextGoal ? { n: nextGoal, left: nextGoal - list.length } : null };
+}
+
 // Voice notes and tries recorded on the old website, in a format iPhones can't play natively.
 export function legacyAudio(phrases) {
   const out = [];
