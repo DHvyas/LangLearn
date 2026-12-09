@@ -50,6 +50,12 @@ export function applyOp(p, op) {
       if (photos.some((x) => x.id === op.photo.id)) return p;
       return { ...p, photos: [...photos, op.photo] };
     }
+    case 'challengeScore': {
+      if (!p) return null;
+      const scores = p.scores || {};
+      if (scores[op.who]) return p; // first finish counts; replays are harmless
+      return { ...p, scores: { ...scores, [op.who]: op.score } };
+    }
     case 'removePhoto':
       if (!p) return null;
       return { ...p, photos: (p.photos || []).filter((x) => x.id !== op.photoId) };
@@ -75,4 +81,5 @@ export const deleteOp = (id) => ({ type: 'delete', id });
 export const setSharedOp = (id, fields) => ({ type: 'setShared', id, fields });
 export const addPhotoOp = (id, photo) => ({ type: 'addPhoto', id, photo });
 export const removePhotoOp = (id, photoId) => ({ type: 'removePhoto', id, photoId });
+export const challengeScoreOp = (id, who, score) => ({ type: 'challengeScore', id, who, score });
 export const swapFileOp = (id, from, to, mime) => ({ type: 'swapFile', id, from, to, mime });

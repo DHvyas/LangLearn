@@ -30,8 +30,8 @@ import { createDemo, DEMO_PIN } from './demo';
 import { setRandomSource, verifyCheck, memberProof, makeCheck, newSalt, sealJSON, bytesToB64, b64ToBytes } from '../core/crypto';
 import { createStore } from '../core/store';
 import { PEOPLE, LANGS, other, today, uid, widgetFeed, blobPaths, legacyAudio, GALLERY, US_PHOTO, SHARED_ID, EMPTY_SHARED } from '../core/model';
-import { grade as gradeCard } from '../core/practice';
-import { createOp, editOp, deleteOp, setAudioOp, addAttemptOp, reactOp, swapFileOp, setSharedOp, addPhotoOp, removePhotoOp } from '../core/ops';
+import { grade as gradeCard, nudge as nudgeCard } from '../core/practice';
+import { createOp, editOp, deleteOp, setAudioOp, addAttemptOp, reactOp, swapFileOp, setSharedOp, addPhotoOp, removePhotoOp, challengeScoreOp } from '../core/ops';
 import { migrateFromSite, readOldMeta } from '../core/migrate';
 import starters from '../core/starters.json';
 
@@ -57,7 +57,7 @@ export function SessionProvider({ children, onOpen }) {
   const [vault, setVault] = useState(null);   // { vault, taken, me } from the server
   const [me, setMe] = useState(null);
   const [phrases, setPhrases] = useState([]);
-  const [shared, setShared] = useState(EMPTY_SHARED);
+  const [shared, setShared] = useState({ ...EMPTY_SHARED, challenges: [] });
   const [status, setStatus] = useState({ pending: 0, online: true });
   const [prefs, setPrefs] = useState({ srs: { gu: {}, bn: {} }, practiced: [], best: {}, seen: [], faceId: true, reminders: true });
   const [importing, setImporting] = useState(null);
@@ -437,18 +437,47 @@ export function SessionProvider({ children, onOpen }) {
     });
   }, [me]);
 
-  // Returns true if it's a new best.
-  const recordBest = useCallback((game, lang, secs) => {
+  // A right or wrong answer in any game moves the card a little, without the full flashcard jump.
+  const nudge = useCallback((lang, id, correct) => {
+    setPrefs((pr) => {
+      const next = nudgeCard(pr.srs[lang] || {}, id, correct);
+      if (next === pr.srs[lang]) return pr;
+      setJSON(`srs.${me}.${lang}`, next);
+      return { ...pr, srs: { ...pr.srs, [lang]: next } };
+    });
+  }, [me]);
+
+  // Returns { best, prev }: best is true for a new record. Times are lower-is-better; scores pass higher=true.
+  const recordBest = useCallback((game, lang, value, higher = false) => {
     const k = `${game}.${lang}`;
     const prev = prefs.best[k];
-    if (prev && prev <= secs) return false;
+    if (prev != null && (higher ? prev >= value : prev <= value)) return { best: false, prev };
     setPrefs((pr) => {
-      const best = { ...pr.best, [k]: secs };
+      const best = { ...pr.best, [k]: value };
       setJSON(`best.${me}`, best);
       return { ...pr, best };
     });
-    return true;
+    return { best: true, prev };
   }, [me, prefs.best]);
+
+  // ---------- challenges ----------
+
+  const sendChallenge = useCallback(async (spec, score) => {
+    const to = other(me);
+    const row = { id: `_ch${uid('')}`, kind: 'challenge', game: 'quiz', from: me, to, spec, createdAt: new Date().toISOString(), scores: {} };
+    await store.current.change(createOp(row), challengeScoreOp(row.id, me, { score, n: spec.length, at: row.createdAt }));
+    notifyPartner(`${PEOPLE[me].name} challenged you 🏆`, `${score}/${spec.length} on your ${LANGS[PEOPLE[me].learns].name}. Can you beat it in ${LANGS[PEOPLE[to].learns].name}?`, { kind: 'challenge', challengeId: row.id });
+    return row.id;
+  }, [me, notifyPartner]);
+
+  const answerChallenge = useCallback(async (id, score, n) => {
+    const c = store.current.shared.challenges.find((x) => x.id === id);
+    if (!c || c.scores?.[me]) return;
+    await store.current.change(challengeScoreOp(id, me, { score, n, at: new Date().toISOString() }));
+    const theirs = c.scores?.[c.from]?.score ?? 0;
+    const verdict = score > theirs ? `beat your ${theirs} 😤` : score === theirs ? `tied with you at ${theirs} 🤝` : `couldn't beat your ${theirs} 😏`;
+    notifyPartner(`${PEOPLE[me].name} scored ${score}/${n}`, `In your challenge, ${PEOPLE[me].name} ${verdict}`, { kind: 'challenge', challengeId: id });
+  }, [me, notifyPartner]);
 
   const markSeen = useCallback((attemptId) => {
     setPrefs((pr) => {
@@ -519,6 +548,7 @@ export function SessionProvider({ children, onOpen }) {
   // ---------- notification buttons ----------
 
   const handleAction = useCallback(({ action, data }) => {
+    if (data?.kind === 'challenge') return onOpen?.(null, { route: '/practice' });
     if (!data?.phraseId) return;
     if (action === 'shabash' && data.attemptId) {
       react(data.phraseId, data.attemptId, 'shabash');
@@ -531,7 +561,7 @@ export function SessionProvider({ children, onOpen }) {
   const [pendingAction, setPendingAction] = useState(null);
   useEffect(() => onNotificationAction(setPendingAction), []);
   useEffect(() => {
-    if (phase === 'ready' && pendingAction && phrases.length) {
+    if (phase === 'ready' && pendingAction && (phrases.length || pendingAction.data?.kind === 'challenge')) {
       setPendingAction(null);
       handleAction(pendingAction);
     }
@@ -542,9 +572,9 @@ export function SessionProvider({ children, onOpen }) {
     demo: DEMO, demoPin: DEMO ? DEMO_PIN : null,
     signIn, setup, unlockWithPin, unlockWithFaceID, lock, forgetPhone, retry: decide,
     byId, addPhrase, editPhrase, deletePhrase, react, saveRecording,
-    play, playAttempt, readFile, grade, markPracticed, recordBest, markSeen, setSetting, importAgain,
+    play, playAttempt, readFile, grade, nudge, markPracticed, recordBest, sendChallenge, answerChallenge, markSeen, setSetting, importAgain,
     sync: () => store.current?.refresh().catch(() => toast("Can't reach the internet right now.")),
-  }), [phase, error, vault, me, phrases, shared, status, prefs, importing, setWeddingDate, addPhotos, removePhoto, signIn, setup, unlockWithPin, unlockWithFaceID, lock, forgetPhone, decide, byId, addPhrase, editPhrase, deletePhrase, react, saveRecording, play, playAttempt, readFile, grade, markPracticed, recordBest, markSeen, setSetting, importAgain]);
+  }), [phase, error, vault, me, phrases, shared, status, prefs, importing, setWeddingDate, addPhotos, removePhoto, signIn, setup, unlockWithPin, unlockWithFaceID, lock, forgetPhone, decide, byId, addPhrase, editPhrase, deletePhrase, react, saveRecording, play, playAttempt, readFile, grade, nudge, markPracticed, recordBest, sendChallenge, answerChallenge, markSeen, setSetting, importAgain]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

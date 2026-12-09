@@ -173,7 +173,54 @@ test('game rounds never use a phrase twice and always include the answer', () =>
   const tiles = P.scrambleWords('ami tomake bhalobashi');
   assert.notDeepEqual(tiles.map((t) => t.k), [0, 1, 2]);
   assert.ok(P.builtRight([...tiles].sort((a, b) => a.k - b.k), 'Ami tomake bhalobashi!'));
-  assert.equal(P.listenRounds(ps, 'bn').length, 6);
+  // Listen only uses real recordings.
+  assert.equal(P.listenRounds(ps, 'bn').length, 0);
+  ps.slice(0, 5).forEach((p) => { p.audio = { bn: { path: 'a/' + p.id } }; });
+  const ls = P.listenRounds(ps, 'bn');
+  assert.equal(ls.length, 5);
+  assert.ok(ls.every((r) => r.p.audio.bn && r.options.includes(r.p)));
+});
+
+test('build it: punctuation stripped, decoys added, decoys never needed', () => {
+  assert.deepEqual(P.wordsOf('Eta koto?'), ['Eta', 'koto']);
+  for (let n = 0; n < 30; n++) {
+    const tiles = P.scrambleWords('Tumi ki khabe?', Math.random, ['Ami bhalo achi', 'Eta koto?', 'tumi ki']);
+    const real = tiles.filter((t) => t.k >= 0), decoys = tiles.filter((t) => t.k < 0);
+    assert.equal(real.length, 3);
+    assert.equal(decoys.length, 2);
+    assert.ok(tiles.every((t) => !/[?!.,]/.test(t.w)));
+    assert.ok(decoys.every((d) => !['tumi', 'ki', 'khabe'].includes(d.w.toLowerCase())));
+    assert.ok(P.builtRight([...real].sort((a, b) => a.k - b.k), 'Tumi ki khabe?'));
+  }
+  assert.equal(P.answerLength('Tumi ki khabe?'), 3);
+  const ps = [phrase({ id: 'a', english: 'A', bn: { roman: 'Eta koto?' } }), phrase({ id: 'b', english: 'B', bn: { roman: 'Tumi ki khabe?' } })];
+  assert.equal(P.buildRounds(ps, 'bn')[0].id, 'b', 'longer phrases come first');
+});
+
+test('every game nudges spaced repetition gently', () => {
+  const now = new Date('2026-12-08T09:00');
+  let srs = P.nudge({}, 'a', true, now);
+  assert.deepEqual(srs.a, { box: 1, due: '2026-12-09' });
+  assert.deepEqual(P.nudge(srs, 'a', true, now), srs, 'not due yet: no change');
+  srs = P.nudge(srs, 'a', false, now);
+  assert.deepEqual(srs.a, { box: 1, due: '2026-12-08' }, 'a miss brings it back today, keeps the box');
+  srs = P.nudge(srs, 'a', true, now);
+  assert.equal(srs.a.box, 2);
+  assert.deepEqual(P.nudge({}, 'b', false, now), {});
+});
+
+test('a challenge replays the same phrases in the other language', () => {
+  const ps = Array.from({ length: 10 }, (_, i) => phrase({ id: 'p' + i, english: 'E' + i, gu: { roman: 'g' + i }, bn: { roman: 'b' + i } }));
+  ps.push(phrase({ id: 'only-bn', english: 'X', gu: null, bn: { roman: 'x' } }));
+  const spec = P.challengeRounds(ps);
+  assert.equal(spec.length, 8);
+  assert.ok(spec.every((r) => r.id !== 'only-bn' && r.options.includes(r.id) && r.options.length === 4));
+  assert.deepEqual(JSON.parse(JSON.stringify(spec)), spec, 'plain data, safe to store');
+  const bn = P.roundsFromSpec(ps, spec, 'bn'), gu = P.roundsFromSpec(ps, spec, 'gu');
+  assert.deepEqual(bn.map((r) => r.p.id), gu.map((r) => r.p.id));
+  // A phrase deleted after the challenge was sent is skipped, not a crash.
+  const fewer = ps.filter((p) => p.id !== spec[0].id);
+  assert.equal(P.roundsFromSpec(fewer, spec, 'gu').length, 7);
 });
 
 // ---------- sync ----------
@@ -367,6 +414,27 @@ test('the shared record syncs like a phrase but stays out of the phrase list', a
   await a.change(init(), removePhotoOp(M.SHARED_ID, 'ph1'));
   await a.flush(); await b.refresh();
   assert.deepEqual(b.shared.photos, []);
+});
+
+test('a challenge syncs between phones and the result is worked out for each side', async () => {
+  const { challengeScoreOp } = await import('../src/core/ops.js');
+  const { d, s: so } = await setup();
+  const a = d.store, b = so.store;
+  await a.load(); await b.load();
+  const row = { id: '_chx', kind: 'challenge', game: 'quiz', from: 'dhruv', to: 'sohini', spec: [{ id: 'p1', reverse: false, options: ['p1'] }], createdAt: '2026-12-09T10:00:00Z', scores: {} };
+  await a.change(createOp(row), challengeScoreOp('_chx', 'dhruv', { score: 6, n: 8 }));
+  await a.flush(); await b.refresh();
+  assert.equal(b.shared.challenges.length, 1);
+  assert.ok(b.phrases.every((p) => p.id !== '_chx'));
+  assert.equal(M.challengeStatus(b.shared.challenges[0], 'sohini'), 'todo');
+  assert.equal(M.challengeStatus(b.shared.challenges[0], 'dhruv'), 'waiting');
+  await b.change(challengeScoreOp('_chx', 'sohini', { score: 7, n: 8 }));
+  await b.change(challengeScoreOp('_chx', 'sohini', { score: 1, n: 8 })); // a second go doesn't overwrite the first
+  await b.flush(); await a.refresh();
+  const ch = a.shared.challenges[0];
+  assert.equal(ch.scores.sohini.score, 7);
+  assert.equal(M.challengeStatus(ch, 'sohini'), 'won');
+  assert.equal(M.challengeStatus(ch, 'dhruv'), 'lost');
 });
 
 test('our story and this week are worked out from the phrases', () => {

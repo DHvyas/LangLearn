@@ -5,13 +5,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme, F, S, langColor } from '../lib/theme';
 import { useSession } from '../lib/session';
 import { PEOPLE, LANGS } from '../core/model';
-import { flashQueue, matchRound, quizRounds, buildRounds, scrambleWords, builtRight, listenRounds } from '../core/practice';
+import { flashQueue, matchRound, quizRounds, buildRounds, buildPool, scrambleWords, builtRight, answerLength, listenRounds, challengeRounds, roundsFromSpec } from '../core/practice';
 import { T, Press, Button, IconButton, PlayButton } from './ui';
 import * as haptics from '../lib/haptics';
 
 // ---------- frame ----------
 
-function Shell({ title, lang, i, n, children }) {
+function Shell({ title, lang, i, n, right, children }) {
   const t = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -28,6 +28,7 @@ function Shell({ title, lang, i, n, children }) {
             <Animated.View style={{ height: 6, borderRadius: 3, backgroundColor: c.main, width: w.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }) }} />
           </View>
         </View>
+        {right}
       </View>
       <View style={{ flex: 1, paddingHorizontal: S.gutter }}>{children}</View>
     </View>
@@ -57,7 +58,58 @@ function Burst() {
   );
 }
 
-function Done({ lang, title, sub, again }) {
+// The phrase in its own script, when it has one. Romanized spelling stays the main line.
+function Script({ p, lang, style }) {
+  const t = useTheme();
+  const s = p?.[lang]?.script;
+  return s ? <T v="title" color={t.muted} style={[{ textAlign: 'center', marginTop: 4 }, style]}>{s}</T> : null;
+}
+
+function Combo({ n, lang }) {
+  const t = useTheme();
+  const c = langColor(t, lang);
+  const pop = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    if (n >= 2) { pop.setValue(1.35); Animated.spring(pop, { toValue: 1, useNativeDriver: true, friction: 4 }).start(); }
+  }, [n, pop]);
+  if (n < 2) return null;
+  return (
+    <Animated.View style={[styles.combo, { backgroundColor: c.soft, transform: [{ scale: pop }] }]}>
+      <T v="tiny" color={c.strong}>🔥 {n} in a row</T>
+    </Animated.View>
+  );
+}
+
+function Clock({ from, best }) {
+  const t = useTheme();
+  const [, tick] = useState(0);
+  useEffect(() => { const h = setInterval(() => tick((x) => x + 1), 250); return () => clearInterval(h); }, []);
+  const secs = Math.floor((Date.now() - from) / 1000);
+  const over = best && secs > best;
+  return (
+    <View style={{ alignItems: 'flex-end', minWidth: 54 }}>
+      <T v="head" color={over ? t.bad : t.ink} style={{ fontVariant: ['tabular-nums'] }}>{secs}s</T>
+      {best ? <T v="tiny" color={t.muted}>best {best}s</T> : null}
+    </View>
+  );
+}
+
+// Runs once when a game finishes and keeps what it returned (e.g. whether it was a new best).
+function useFinish(finished, fn) {
+  const [out, setOut] = useState(null);
+  const ran = useRef(false);
+  useEffect(() => {
+    if (!finished) { ran.current = false; setOut(null); return; }
+    if (ran.current) return;
+    ran.current = true;
+    Promise.resolve(fn()).then((v) => setOut(v ?? {}), () => setOut({}));
+  }, [finished]); // eslint-disable-line react-hooks/exhaustive-deps
+  return out;
+}
+
+const bestLine = (r, n) => (!r ? '' : r.best && r.prev != null ? `New best ever! (was ${r.prev}/${n})` : r.best ? '' : `Best ever: ${r.prev}/${n}`);
+
+function Done({ lang, title, sub, again, extra, children }) {
   const t = useTheme();
   const router = useRouter();
   const { markPracticed } = useSession();
@@ -71,10 +123,12 @@ function Done({ lang, title, sub, again }) {
       <T v="small">{LANGS[lang].cheer} means "{LANGS[lang].cheerMeaning}"</T>
       <T v="title" style={{ marginTop: 22, textAlign: 'center' }}>{title}</T>
       <T v="body" color={t.muted} style={{ textAlign: 'center', marginTop: 4 }}>{sub}</T>
+      {extra ? <T v="strong" color={c.strong} style={{ textAlign: 'center', marginTop: 10 }}>{extra}</T> : null}
       <View style={{ flexDirection: 'row', gap: 10, marginTop: 28 }}>
         <Button kind="ghost" title="Done" onPress={() => router.back()} />
-        <Button lang={lang} title="Play again" onPress={again} />
+        {again ? <Button lang={lang} title="Play again" onPress={again} /> : null}
       </View>
+      {children}
     </View>
   );
 }
@@ -88,7 +142,8 @@ const useRestart = () => {
 
 export function Flash({ lang }) {
   const t = useTheme();
-  const { phrases, prefs, grade, play } = useSession();
+  const router = useRouter();
+  const { phrases, prefs, grade, play, partner } = useSession();
   const [round, restart] = useRestart();
   const start = useMemo(() => flashQueue(phrases, lang, prefs.srs[lang]), [round]); // eslint-disable-line react-hooks/exhaustive-deps
   const [queue, setQueue] = useState(start.queue);
@@ -133,8 +188,13 @@ export function Flash({ lang }) {
           </Animated.View>
           <Animated.View style={[styles.face, { backgroundColor: c.soft, borderColor: c.main, transform: [{ perspective: 1000 }, { rotateY: back }] }]}>
             <T v="hero" color={c.strong} style={{ textAlign: 'center' }}>{p[lang].roman}</T>
+            <Script p={p} lang={lang} />
             <T v="body" color={t.muted} style={{ marginTop: 6, textAlign: 'center' }}>{p.english}</T>
-            <View style={{ marginTop: 18 }}><PlayButton p={p} lang={lang} /></View>
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 18, flexWrap: 'wrap', justifyContent: 'center' }}>
+              <PlayButton p={p} lang={lang} />
+              {partner ? <Button kind="ghost" small icon="mic" title={`Say it to ${PEOPLE[partner].name}`} haptic="bump"
+                onPress={() => router.push({ pathname: '/record', params: { id: p.id, lang, kind: 'attempt' } })} /> : null}
+            </View>
             {p.note ? <T v="small" style={{ textAlign: 'center', marginTop: 14 }}>{p.note}</T> : null}
           </Animated.View>
         </View>
@@ -156,7 +216,7 @@ export function Flash({ lang }) {
 
 export function Match({ lang }) {
   const t = useTheme();
-  const { phrases, play, recordBest } = useSession();
+  const { phrases, play, recordBest, nudge, prefs } = useSession();
   const [round, restart] = useRestart();
   const game = useMemo(() => matchRound(phrases, lang), [round]); // eslint-disable-line react-hooks/exhaustive-deps
   const [done, setDone] = useState(new Set());
@@ -164,12 +224,14 @@ export function Match({ lang }) {
   const [wrong, setWrong] = useState(false);
   const [misses, setMisses] = useState(0);
   const [result, setResult] = useState(null);
-  const t0 = useRef(Date.now());
+  const [t0, setT0] = useState(Date.now());
   const c = langColor(t, lang);
-  useEffect(() => { setDone(new Set()); setSel({ L: null, R: null }); setMisses(0); setResult(null); t0.current = Date.now(); }, [game]);
+  useEffect(() => { setDone(new Set()); setSel({ L: null, R: null }); setMisses(0); setResult(null); setT0(Date.now()); }, [game]);
+  const best = prefs.best[`match.${lang}`];
 
   if (result) {
-    return <Done lang={lang} title={`${result.secs} seconds${result.best ? ' · new best!' : ''}`} sub={misses ? `${misses} wrong guess${misses > 1 ? 'es' : ''} along the way` : 'Not a single mistake!'} again={restart} />;
+    const extra = result.best && result.prev ? `New best! ${result.prev - result.secs}s faster than before` : !result.best ? `Best ever: ${result.prev}s` : '';
+    return <Done lang={lang} title={`${result.secs} seconds`} sub={misses ? `${misses} wrong guess${misses > 1 ? 'es' : ''} along the way` : 'Not a single mistake!'} extra={extra} again={restart} />;
   }
 
   const pick = (side, id) => {
@@ -184,12 +246,14 @@ export function Match({ lang }) {
       setSel({ L: null, R: null });
       haptics.yay();
       play(game.items.find((p) => p.id === next.L), lang);
+      nudge(lang, next.L, true);
       if (d.size === game.items.length) {
-        const secs = Math.round((Date.now() - t0.current) / 1000);
-        const best = recordBest('match', lang, secs);
-        setTimeout(() => setResult({ secs, best }), 600);
+        const secs = Math.round((Date.now() - t0) / 1000);
+        const r = recordBest('match', lang, secs);
+        setTimeout(() => setResult({ secs, ...r }), 600);
       }
     } else {
+      nudge(lang, next.L, false);
       setMisses((m) => m + 1);
       setWrong(true);
       haptics.nope();
@@ -212,7 +276,7 @@ export function Match({ lang }) {
   };
 
   return (
-    <Shell title="Match pairs" lang={lang} i={done.size} n={game.items.length}>
+    <Shell title="Match pairs" lang={lang} i={done.size} n={game.items.length} right={<Clock from={t0} best={best} />}>
       <T v="small" style={{ textAlign: 'center', marginVertical: 14 }}>Tap an English phrase, then its {LANGS[lang].name} twin</T>
       <View style={{ flexDirection: 'row', gap: 10, flex: 1 }}>
         <View style={{ flex: 1, gap: 10 }}>{game.left.map((p) => tile(p, 'L'))}</View>
@@ -245,30 +309,71 @@ function Choices({ options, answer, picked, label, onPick }) {
   );
 }
 
-export function Quiz({ lang }) {
+// A challenge is a quiz with fixed questions: 'new' makes one to send, an id answers one you were sent.
+export function Quiz({ lang, challenge }) {
   const t = useTheme();
-  const { phrases, play } = useSession();
+  const router = useRouter();
+  const { me, partner, phrases, shared, play, nudge, recordBest, sendChallenge, answerChallenge } = useSession();
   const [round, restart] = useRestart();
-  const qs = useMemo(() => quizRounds(phrases, lang), [round]); // eslint-disable-line react-hooks/exhaustive-deps
+  const incoming = challenge && challenge !== 'new' ? shared.challenges.find((x) => x.id === challenge) : null;
+  const spec = useMemo(() => (challenge === 'new' ? challengeRounds(phrases) : incoming?.spec || null), [round, challenge, incoming?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const qs = useMemo(() => (spec ? roundsFromSpec(phrases, spec, lang) : quizRounds(phrases, lang)), [spec, round]); // eslint-disable-line react-hooks/exhaustive-deps
   const [i, setI] = useState(0);
   const [score, setScore] = useState(0);
+  const [streak, setStreak] = useState(0);
   const [picked, setPicked] = useState(null);
   const c = langColor(t, lang);
-  useEffect(() => { setI(0); setScore(0); setPicked(null); }, [qs]);
-  if (i >= qs.length) return <Done lang={lang} title={`${score} / ${qs.length} correct`} sub={score === qs.length ? 'Perfect score!' : 'Every round makes it stick.'} again={restart} />;
+  useEffect(() => { setI(0); setScore(0); setStreak(0); setPicked(null); }, [qs]);
+  const finished = qs.length > 0 && i >= qs.length;
+  const result = useFinish(finished, async () => {
+    if (challenge === 'new') return { sent: await sendChallenge(spec, score) };
+    if (incoming) { await answerChallenge(incoming.id, score, qs.length); return {}; }
+    return recordBest(`quiz${qs.length}`, lang, score, true);
+  });
+
+  if (challenge && challenge !== 'new' && !incoming) {
+    return <Done lang={lang} title="This challenge has gone" sub="It may still be syncing. Try again in a moment." />;
+  }
+  if (finished) {
+    const n = qs.length;
+    if (challenge === 'new') {
+      return <Done lang={lang} title={`${score} / ${n}, sent to ${PEOPLE[partner].name}!`}
+        sub={`${PEOPLE[partner].name} gets the same ${n} phrases in ${LANGS[PEOPLE[partner].learns].name}. We'll let you know how it goes.`} />;
+    }
+    if (incoming) {
+      const theirs = incoming.scores?.[incoming.from]?.score ?? 0;
+      const who = PEOPLE[incoming.from].name;
+      const title = score > theirs ? `You win! ${score} vs ${theirs}` : score === theirs ? `A tie! ${score} each` : `${who} wins this one, ${theirs} vs ${score}`;
+      return <Done lang={lang} title={title} sub={score > theirs ? `${who} has been told 😏` : 'Send one back to even the score.'}>
+        <Button kind="soft" lang={lang} title={`Challenge ${who} back`} style={{ marginTop: 12 }} onPress={() => router.replace({ pathname: '/play/[game]', params: { game: 'quiz', lang, challenge: 'new' } })} />
+      </Done>;
+    }
+    return (
+      <Done lang={lang} title={`${score} / ${n} correct`} sub={score === n ? 'Perfect score!' : 'Every round makes it stick.'} extra={bestLine(result, n)} again={restart}>
+        {partner ? <Button kind="soft" lang={lang} icon="spark" title={`Challenge ${PEOPLE[partner].name}`} style={{ marginTop: 12 }}
+          onPress={() => router.replace({ pathname: '/play/[game]', params: { game: 'quiz', lang, challenge: 'new' } })} /> : null}
+      </Done>
+    );
+  }
+  if (!qs.length) return <Done lang={lang} title="Not enough phrases yet" sub="Add a few more phrases in both languages first." />;
   const { p, reverse, options } = qs[i];
   const pick = (id) => {
     setPicked(id);
-    if (id === p.id) { setScore((s) => s + 1); haptics.yay(); } else haptics.nope();
+    const ok = id === p.id;
+    if (ok) { setScore((s) => s + 1); setStreak((s) => s + 1); haptics.yay(); } else { setStreak(0); haptics.nope(); }
+    nudge(lang, p.id, ok);
     play(p, lang);
   };
+  const title = challenge === 'new' ? `Challenge for ${PEOPLE[partner].name}` : incoming ? `${PEOPLE[incoming.from].name}'s challenge` : 'Quick quiz';
   return (
-    <Shell title="Quick quiz" lang={lang} i={i} n={qs.length}>
+    <Shell title={title} lang={lang} i={i} n={qs.length} right={<Combo n={streak} lang={lang} />}>
       <ScrollView contentContainerStyle={{ paddingTop: 24 }}>
         <T v="small" style={{ textAlign: 'center' }}>{reverse ? 'What does this mean?' : `How do you say it in ${LANGS[lang].name}?`}</T>
         <T v={reverse ? 'hero' : 'display'} color={reverse ? c.strong : t.ink} style={{ textAlign: 'center', marginTop: 8 }}>{reverse ? p[lang].roman : p.english}</T>
+        {reverse ? <Script p={p} lang={lang} /> : null}
         {reverse ? <View style={{ alignSelf: 'center', marginTop: 12 }}><PlayButton p={p} lang={lang} /></View> : null}
         <Choices options={options} answer={p.id} picked={picked} label={(o) => (reverse ? o.english : o[lang].roman)} onPick={pick} />
+        {picked && !reverse ? <Script p={p} lang={lang} style={{ marginTop: 12 }} /> : null}
       </ScrollView>
       {picked ? <Button lang={lang} title={i === qs.length - 1 ? 'See results' : 'Next'} onPress={() => { setI(i + 1); setPicked(null); }} wide /> : null}
     </Shell>
@@ -277,28 +382,33 @@ export function Quiz({ lang }) {
 
 export function Listen({ lang }) {
   const t = useTheme();
-  const { phrases, play } = useSession();
+  const { phrases, play, nudge, recordBest } = useSession();
   const [round, restart] = useRestart();
   const qs = useMemo(() => listenRounds(phrases, lang), [round]); // eslint-disable-line react-hooks/exhaustive-deps
   const [i, setI] = useState(0);
   const [score, setScore] = useState(0);
+  const [streak, setStreak] = useState(0);
   const [picked, setPicked] = useState(null);
   const c = langColor(t, lang);
-  useEffect(() => { setI(0); setScore(0); setPicked(null); }, [qs]);
+  useEffect(() => { setI(0); setScore(0); setStreak(0); setPicked(null); }, [qs]);
   const q = qs[i];
   useEffect(() => { if (q) setTimeout(() => play(q.p, lang), 300); }, [q?.p.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!q) return <Done lang={lang} title={`${score} / ${qs.length} by ear`} sub="Your ear is getting sharper." again={restart} />;
+  const result = useFinish(qs.length > 0 && !q, () => recordBest(`listen${qs.length}`, lang, score, true));
+  const voice = PEOPLE[LANGS[lang].teacher].name;
+  if (!q) return <Done lang={lang} title={`${score} / ${qs.length} by ear`} sub={`You're getting used to ${voice}'s voice.`} extra={bestLine(result, qs.length)} again={restart} />;
   const { p, options } = q;
-  const voice = p.audio?.[lang] ? PEOPLE[LANGS[lang].teacher].name : null;
   return (
-    <Shell title="Listen & guess" lang={lang} i={i} n={qs.length}>
+    <Shell title="Listen & guess" lang={lang} i={i} n={qs.length} right={<Combo n={streak} lang={lang} />}>
       <ScrollView contentContainerStyle={{ paddingTop: 24, alignItems: 'stretch' }}>
-        <T v="small" style={{ textAlign: 'center' }}>{voice ? `What did ${voice} say?` : 'What did you hear?'}</T>
+        <T v="small" style={{ textAlign: 'center' }}>What did {voice} say?</T>
         <View style={{ alignSelf: 'center', marginTop: 16 }}><PlayButton p={p} lang={lang} big /></View>
         {picked ? <T v="display" color={c.strong} style={{ textAlign: 'center', marginTop: 14 }}>{p[lang].roman}</T> : null}
+        {picked ? <Script p={p} lang={lang} /> : null}
         <Choices options={options} answer={p.id} picked={picked} label={(o) => o.english} onPick={(id) => {
           setPicked(id);
-          if (id === p.id) { setScore((s) => s + 1); haptics.yay(); } else haptics.nope();
+          const ok = id === p.id;
+          if (ok) { setScore((s) => s + 1); setStreak((s) => s + 1); haptics.yay(); } else { setStreak(0); haptics.nope(); }
+          nudge(lang, p.id, ok);
         }} />
       </ScrollView>
       {picked ? <Button lang={lang} title={i === qs.length - 1 ? 'See results' : 'Next'} onPress={() => { setI(i + 1); setPicked(null); }} wide /> : null}
@@ -310,48 +420,55 @@ export function Listen({ lang }) {
 
 export function Build({ lang }) {
   const t = useTheme();
-  const { phrases, play } = useSession();
+  const { phrases, play, nudge, recordBest } = useSession();
   const [round, restart] = useRestart();
   const rounds = useMemo(() => buildRounds(phrases, lang), [round]); // eslint-disable-line react-hooks/exhaustive-deps
+  const others = useMemo(() => buildPool(phrases, lang).map((x) => x[lang].roman), [phrases, lang]);
   const [i, setI] = useState(0);
   const [tiles, setTiles] = useState([]);
   const [placed, setPlaced] = useState([]);
   const [state, setState] = useState('play');
   const [score, setScore] = useState(0);
+  const [streak, setStreak] = useState(0);
   const [firstTry, setFirstTry] = useState(true);
   const c = langColor(t, lang);
 
-  useEffect(() => { setI(0); setScore(0); }, [rounds]);
+  useEffect(() => { setI(0); setScore(0); setStreak(0); }, [rounds]);
   useEffect(() => {
-    if (rounds[i]) { setTiles(scrambleWords(rounds[i][lang].roman)); setPlaced([]); setState('play'); setFirstTry(true); }
-  }, [rounds, i, lang]);
+    const p = rounds[i];
+    if (p) { setTiles(scrambleWords(p[lang].roman, Math.random, others.filter((r) => r !== p[lang].roman))); setPlaced([]); setState('play'); setFirstTry(true); }
+  }, [rounds, i, lang]); // eslint-disable-line react-hooks/exhaustive-deps
+  const result = useFinish(rounds.length > 0 && i >= rounds.length, () => recordBest(`build${rounds.length}`, lang, score, true));
 
-  if (i >= rounds.length) return <Done lang={lang} title={`${score} of ${rounds.length} on the first try`} sub="Word order is the secret sauce of fluency." again={restart} />;
+  if (i >= rounds.length) return <Done lang={lang} title={`${score} of ${rounds.length} on the first try`} sub="Word order is the secret sauce of fluency." extra={bestLine(result, rounds.length)} again={restart} />;
   const p = rounds[i];
+  const need = answerLength(p[lang].roman);
 
   const add = (tile) => {
     if (state !== 'play') return;
     haptics.tap();
     const next = [...placed, tile];
     setPlaced(next);
-    if (next.length === tiles.length) {
+    if (next.length === need) {
       if (builtRight(next, p[lang].roman)) {
         setState('right');
-        if (firstTry) setScore((s) => s + 1);
+        if (firstTry) { setScore((s) => s + 1); setStreak((s) => s + 1); }
+        nudge(lang, p.id, firstTry);
         haptics.yay();
         play(p, lang);
       } else {
         setState('wrong');
         setFirstTry(false);
+        setStreak(0);
         haptics.nope();
       }
     }
   };
 
   return (
-    <Shell title="Build it" lang={lang} i={i} n={rounds.length}>
+    <Shell title="Build it" lang={lang} i={i} n={rounds.length} right={<Combo n={streak} lang={lang} />}>
       <View style={{ paddingTop: 24 }}>
-        <T v="small" style={{ textAlign: 'center' }}>Build this in {LANGS[lang].name}</T>
+        <T v="small" style={{ textAlign: 'center' }}>Build this in {LANGS[lang].name} · {need} words</T>
         <T v="display" style={{ textAlign: 'center', marginTop: 8 }}>{p.english}</T>
       </View>
       <View style={[styles.slots, { borderColor: state === 'right' ? t.good : state === 'wrong' ? t.bad : t.line, backgroundColor: state === 'right' ? t.goodSoft : state === 'wrong' ? t.bnSoft : t.card }]}>
@@ -359,11 +476,12 @@ export function Build({ lang }) {
           <Press key={w.k} onPress={() => state === 'play' && setPlaced(placed.filter((x) => x.k !== w.k))} style={[styles.word, { backgroundColor: c.soft, borderColor: c.main }]} scale={0.9}>
             <T v="strong" color={c.strong} style={{ fontFamily: F.displayBold }}>{w.w}</T>
           </Press>
-        )) : <T v="small">Tap the words below</T>}
+        )) : <T v="small">Tap the words below. Some don't belong!</T>}
       </View>
+      {state === 'right' ? <Script p={p} lang={lang} style={{ marginTop: 12 }} /> : null}
       <View style={styles.bank}>
         {tiles.filter((w) => !placed.includes(w)).map((w) => (
-          <Press key={w.k} onPress={() => add(w)} haptic={null} style={[styles.word, { backgroundColor: t.card, borderColor: t.line }]} scale={0.9}>
+          <Press key={w.k} onPress={() => add(w)} haptic={null} disabled={state !== 'play'} style={[styles.word, { backgroundColor: t.card, borderColor: t.line, opacity: state === 'play' ? 1 : 0.4 }]} scale={0.9}>
             <T v="strong" style={{ fontFamily: F.displayBold }}>{w.w}</T>
           </Press>
         ))}
@@ -374,7 +492,7 @@ export function Build({ lang }) {
         {state === 'wrong' ? (
           <>
             <Button kind="ghost" title="Try again" onPress={() => { setPlaced([]); setState('play'); }} style={{ flex: 1 }} />
-            <Button kind="soft" lang={lang} title="Show me" onPress={() => { setPlaced([...tiles].sort((a, b) => a.k - b.k)); setState('right'); play(p, lang); }} style={{ flex: 1 }} />
+            <Button kind="soft" lang={lang} title="Show me" onPress={() => { setPlaced(tiles.filter((w) => w.k >= 0).sort((a, b) => a.k - b.k)); setState('right'); nudge(lang, p.id, false); play(p, lang); }} style={{ flex: 1 }} />
           </>
         ) : null}
       </View>
@@ -393,4 +511,5 @@ const styles = StyleSheet.create({
   slots: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, minHeight: 90, borderRadius: 20, borderWidth: 1.5, borderStyle: 'dashed', padding: 12, marginTop: 24, alignItems: 'center', justifyContent: 'center' },
   bank: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center', marginTop: 20 },
   word: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 14, borderWidth: 1.5 },
+  combo: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999 },
 });

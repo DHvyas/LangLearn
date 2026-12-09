@@ -179,6 +179,16 @@ export function daysTogether(phrases, now = new Date()) {
 export const SHARED_ID = '_us';
 export const isShared = (id) => typeof id === 'string' && id.startsWith('_');
 export const EMPTY_SHARED = { id: SHARED_ID, kind: 'us', photos: [], createdAt: '' };
+export const isChallenge = (id) => typeof id === 'string' && id.startsWith('_ch');
+
+// A challenge is a fixed quiz one of you sends the other. Both answer the same phrases,
+// each in the language they're learning. Newest first.
+export function challengeStatus(c, me) {
+  const mine = c.scores?.[me], theirs = c.scores?.[c.from === me ? c.to : c.from];
+  if (!mine) return 'todo';
+  if (!theirs) return 'waiting';
+  return mine.score > theirs.score ? 'won' : mine.score < theirs.score ? 'lost' : 'tie';
+}
 
 export function daysUntil(date, now = new Date()) {
   if (!date) return null;

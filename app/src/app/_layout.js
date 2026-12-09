@@ -30,7 +30,7 @@ export default function Root() {
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: t.bg }}>
       <SafeAreaProvider>
-        <SessionProvider onOpen={(id, params) => router.push({ pathname: '/phrase/[id]', params: { id, ...(params?.play ? { play: params.play } : {}) } })}>
+        <SessionProvider onOpen={(id, params) => params?.route ? router.push(params.route) : router.push({ pathname: '/phrase/[id]', params: { id, ...(params?.play ? { play: params.play } : {}) } })}>
           <StatusBar style="auto" />
           <Gate />
           <WebKitHelper />

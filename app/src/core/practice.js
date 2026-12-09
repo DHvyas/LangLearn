@@ -30,7 +30,7 @@ export function flashQueue(phrases, lang, srs, now = new Date(), rand = Math.ran
   return { queue: shuffle(all, rand).slice(0, 10), extra: true };
 }
 
-export const MIN_POOL = { flash: 1, match: 3, quiz: 4, build: 2, listen: 4 };
+export const MIN_POOL = { flash: 1, match: 3, quiz: 4, build: 2, listen: 4, challenge: 4 };
 
 export function matchRound(phrases, lang, rand = Math.random) {
   const items = shuffle(pool(phrases, lang), rand).slice(0, 5);
@@ -45,26 +45,75 @@ export function quizRounds(phrases, lang, rand = Math.random) {
   return shuffle(P, rand).slice(0, 8).map((p, k) => ({ p, reverse: k % 2 === 1, options: shuffle([p, ...distractors(P, p, rand)], rand) }));
 }
 
-export const buildPool = (phrases, lang) => pool(phrases, lang).filter((p) => p[lang].roman.trim().split(/\s+/).length >= 2);
+// Words without their punctuation, so "koto?" doesn't give away which word goes last.
+export const wordsOf = (roman) => roman.trim().split(/\s+/).map((w) => w.replace(/[^\p{L}\p{N}'’-]/gu, '')).filter(Boolean);
 
+export const buildPool = (phrases, lang) => pool(phrases, lang).filter((p) => wordsOf(p[lang].roman).length >= 2);
+
+// Longer phrases first: three or more words make a real puzzle. Two-word ones only fill in.
 export function buildRounds(phrases, lang, rand = Math.random) {
-  return shuffle(buildPool(phrases, lang), rand).slice(0, 6);
+  const all = shuffle(buildPool(phrases, lang), rand);
+  const long = all.filter((p) => wordsOf(p[lang].roman).length >= 3);
+  return [...long, ...all.filter((p) => !long.includes(p))].slice(0, 6);
 }
 
-// Word tiles in an order that isn't already the answer.
-export function scrambleWords(roman, rand = Math.random) {
-  const words = roman.trim().split(/\s+/);
+// The answer's words in a shuffled order that isn't already right, plus a couple of decoy
+// words from other phrases. k is the answer position; decoys have k = -1.
+export function scrambleWords(roman, rand = Math.random, others = [], decoys = 2) {
+  const words = wordsOf(roman);
+  const have = new Set(words.map(norm));
+  const spare = shuffle([...new Set(others.flatMap((r) => wordsOf(r)).filter((w) => !have.has(norm(w))))], rand).slice(0, decoys);
   let tiles;
-  do { tiles = shuffle(words.map((w, k) => ({ k, w })), rand); } while (words.length > 1 && tiles.every((t, k) => t.k === k));
+  do {
+    tiles = shuffle([...words.map((w, k) => ({ k, w })), ...spare.map((w, j) => ({ k: -1 - j, w }))], rand);
+  } while (words.length > 1 && tiles.filter((t) => t.k >= 0).every((t, k) => t.k === k));
   return tiles;
 }
 
-export const builtRight = (placed, roman) => norm(placed.map((t) => t.w).join(' ')) === norm(roman);
+export const answerLength = (roman) => wordsOf(roman).length;
+export const builtRight = (placed, roman) => norm(placed.map((t) => t.w).join(' ')) === norm(wordsOf(roman).join(' '));
 
-// Prefers phrases with a real recording, so you train on the real voice.
+// Only real recordings: the phone has no Bengali or Gujarati voice, and guessing from a
+// Hindi or English voice would train the wrong sounds.
+export const listenPool = (phrases, lang) => pool(phrases, lang).filter((p) => p.audio?.[lang]?.path);
+
 export function listenRounds(phrases, lang, rand = Math.random) {
   const P = pool(phrases, lang);
-  const withRec = P.filter((p) => p.audio?.[lang]);
-  const base = withRec.length >= 4 ? withRec : P;
-  return shuffle(base, rand).slice(0, 6).map((p) => ({ p, options: shuffle([p, ...distractors(P, p, rand)], rand) }));
+  return shuffle(listenPool(phrases, lang), rand).slice(0, 6).map((p) => ({ p, options: shuffle([p, ...distractors(P, p, rand)], rand) }));
+}
+
+// Getting it right in any game counts a little: a new phrase starts its schedule, and one that
+// was due moves up a box. A miss brings it back for review today without wiping its progress.
+export function nudge(srs, id, correct, now = new Date()) {
+  const t = today(now);
+  const cur = srs[id];
+  if (correct) {
+    if (!cur) return { ...srs, [id]: { box: 1, due: addDays(INTERVALS[1], now) } };
+    if (cur.due <= t) return grade(srs, id, 1, now);
+    return srs;
+  }
+  return cur ? { ...srs, [id]: { ...cur, due: t } } : srs;
+}
+
+// ---------- challenges ----------
+
+// A quiz you send to your partner. They answer the same phrases in the language they're learning,
+// so it's fair: you in theirs, them in yours. Only phrases that have both languages qualify.
+export const challengePool = (phrases) => phrases.filter((p) => p.english && p.gu?.roman && p.bn?.roman);
+
+export function challengeRounds(phrases, rand = Math.random) {
+  const P = challengePool(phrases);
+  return shuffle(P, rand).slice(0, 8).map((p, k) => ({
+    id: p.id,
+    reverse: k % 2 === 1,
+    options: shuffle([p, ...distractors(P, p, rand)], rand).map((o) => o.id),
+  }));
+}
+
+// Turns a saved challenge back into quiz rounds for one language. Phrases deleted since are skipped.
+export function roundsFromSpec(phrases, spec, lang) {
+  const by = new Map(phrases.map((p) => [p.id, p]));
+  const ok = (p) => p && p.english && p[lang]?.roman;
+  return spec.map((r) => ({ p: by.get(r.id), reverse: r.reverse, options: r.options.map((id) => by.get(id)).filter(ok) }))
+    .filter((r) => ok(r.p) && r.options.length >= 2);
 }
