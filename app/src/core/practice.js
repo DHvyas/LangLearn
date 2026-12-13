@@ -115,7 +115,7 @@ export function roundsFromSpec(phrases, spec, lang) {
   const by = new Map(phrases.map((p) => [p.id, p]));
   const ok = (p) => p && p.english && p[lang]?.roman;
   return spec.map((r) => ({ p: by.get(r.id), reverse: r.reverse, mode: r.mode, options: r.options.map((id) => by.get(id)).filter(ok) }))
-    .filter((r) => ok(r.p) && (r.mode === 'type' || r.options.length >= 2) && (r.mode !== 'ear' || r.p.audio?.[lang]?.path));
+    .filter((r) => ok(r.p) && (r.mode === 'type' || r.mode === 'flash' || r.options.length >= 2) && (r.mode !== 'ear' || r.p.audio?.[lang]?.path));
 }
 
 // ---------- type it (forgiving spelling) ----------
@@ -172,4 +172,14 @@ export function hardRounds(phrases, rand = Math.random) {
     mode: k % 2 ? 'type' : 'ear',
     options: k % 2 ? [p.id] : shuffle([p, ...distractors(P, p, rand)], rand).map((o) => o.id),
   }));
+}
+
+// ---------- flashcard challenge ----------
+
+// Ten cards: see the English, say it out loud, flip, and be honest. Same cards for both of you, each in your own
+// learning language. Self-marked, so it runs on trust (and a little teasing).
+export const CHALLENGE_NAMES = { quiz: 'challenge', hard: 'hard challenge', flash: 'flashcard challenge' };
+
+export function flashChallengeRounds(phrases, rand = Math.random) {
+  return shuffle(challengePool(phrases), rand).slice(0, 10).map((p) => ({ id: p.id, mode: 'flash', options: [] }));
 }

@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme, F, S, langColor } from '../lib/theme';
 import { useSession } from '../lib/session';
 import { PEOPLE, LANGS } from '../core/model';
-import { flashQueue, matchRound, quizRounds, buildRounds, buildPool, scrambleWords, builtRight, answerLength, listenRounds, challengeRounds, roundsFromSpec, hardRounds, typeRounds, typedRight } from '../core/practice';
+import { flashQueue, matchRound, quizRounds, buildRounds, buildPool, scrambleWords, builtRight, answerLength, listenRounds, challengeRounds, roundsFromSpec, hardRounds, typeRounds, typedRight, flashChallengeRounds, CHALLENGE_NAMES } from '../core/practice';
 import { T, Press, Button, IconButton, PlayButton } from './ui';
 import * as haptics from '../lib/haptics';
 
@@ -310,14 +310,15 @@ function Choices({ options, answer, picked, label, onPick }) {
 }
 
 // A challenge is a quiz with fixed questions: 'new' makes one to send, an id answers one you were sent.
-export function Quiz({ lang, challenge, hard, solo }) {
+export function Quiz({ lang, challenge, style: newStyle = 'quiz', solo }) {
   const t = useTheme();
   const router = useRouter();
   const { me, partner, phrases, shared, play, nudge, recordBest, sendChallenge, answerChallenge } = useSession();
   const [round, restart] = useRestart();
   const incoming = challenge && challenge !== 'new' ? shared.challenges.find((x) => x.id === challenge) : null;
-  const isHard = challenge === 'new' ? !!hard : incoming?.game === 'hard';
-  const spec = useMemo(() => (challenge === 'new' ? (hard ? hardRounds(phrases) : challengeRounds(phrases)) : incoming?.spec || null), [round, challenge, incoming?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const style = challenge === 'new' ? newStyle : incoming?.game || 'quiz';
+  const MAKE = { quiz: challengeRounds, hard: hardRounds, flash: flashChallengeRounds };
+  const spec = useMemo(() => (challenge === 'new' ? (MAKE[style] || challengeRounds)(phrases) : incoming?.spec || null), [round, challenge, incoming?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const qs = useMemo(() => (spec ? roundsFromSpec(phrases, spec, lang) : solo === 'type' ? typeRounds(phrases, lang) : quizRounds(phrases, lang)), [spec, round]); // eslint-disable-line react-hooks/exhaustive-deps
   const [i, setI] = useState(0);
   const [score, setScore] = useState(0);
@@ -327,7 +328,7 @@ export function Quiz({ lang, challenge, hard, solo }) {
   useEffect(() => { setI(0); setScore(0); setStreak(0); setPicked(null); }, [qs]);
   const finished = qs.length > 0 && i >= qs.length;
   const result = useFinish(finished, async () => {
-    if (challenge === 'new') return { sent: await sendChallenge(spec, score, isHard ? 'hard' : 'quiz') };
+    if (challenge === 'new') return { sent: await sendChallenge(spec, score, style) };
     if (incoming) { await answerChallenge(incoming.id, score, qs.length); return {}; }
     return recordBest(`${solo || 'quiz'}${qs.length}`, lang, score, true);
   });
@@ -346,7 +347,7 @@ export function Quiz({ lang, challenge, hard, solo }) {
       const who = PEOPLE[incoming.from].name;
       const title = score > theirs ? `You win! ${score} vs ${theirs}` : score === theirs ? `A tie! ${score} each` : `${who} wins this one, ${theirs} vs ${score}`;
       return <Done lang={lang} title={title} sub={score > theirs ? `${who} has been told 😏` : 'Send one back to even the score.'}>
-        <Button kind="soft" lang={lang} title={`Challenge ${who} back`} style={{ marginTop: 12 }} onPress={() => router.replace({ pathname: '/play/[game]', params: { game: 'quiz', lang, challenge: 'new', ...(isHard ? { hard: '1' } : {}) } })} />
+        <Button kind="soft" lang={lang} title={`Challenge ${who} back`} style={{ marginTop: 12 }} onPress={() => router.replace({ pathname: '/play/[game]', params: { game: 'quiz', lang, challenge: 'new', style } })} />
       </Done>;
     }
     return (
@@ -366,16 +367,24 @@ export function Quiz({ lang, challenge, hard, solo }) {
     nudge(lang, p.id, ok);
     play(p, lang);
   };
-  const typed = (res) => {
+  const typed = (res, quiet) => {
     setPicked(res);
     const ok = res !== 'wrong';
     if (ok) { setScore((s) => s + 1); setStreak((s) => s + 1); haptics.yay(); } else { setStreak(0); haptics.nope(); }
     nudge(lang, p.id, ok);
-    play(p, lang);
+    if (!quiet) play(p, lang);
   };
-  const kind = isHard ? 'Hard challenge' : 'Challenge';
+  const name = CHALLENGE_NAMES[style] || 'challenge';
+  const kind = name[0].toUpperCase() + name.slice(1);
   const title = challenge === 'new' ? `${kind} for ${PEOPLE[partner].name}` : incoming ? `${PEOPLE[incoming.from].name}'s ${kind.toLowerCase()}` : solo === 'type' ? 'Type it' : 'Quick quiz';
   const next = picked ? <Button lang={lang} title={i === qs.length - 1 ? 'See results' : 'Next'} onPress={() => { setI(i + 1); setPicked(null); }} wide /> : null;
+  if (mode === 'flash') {
+    return (
+      <Shell title={title} lang={lang} i={i} n={qs.length} right={<Combo n={streak} lang={lang} />}>
+        <FlashRound key={i} p={p} lang={lang} onMark={(ok) => { typed(ok ? 'right' : 'wrong', true); setI(i + 1); setPicked(null); }} />
+      </Shell>
+    );
+  }
   if (mode === 'type') {
     return (
       <Shell title={title} lang={lang} i={i} n={qs.length} right={<Combo n={streak} lang={lang} />}>
@@ -410,6 +419,40 @@ export function Quiz({ lang, challenge, hard, solo }) {
       </ScrollView>
       {picked ? <Button lang={lang} title={i === qs.length - 1 ? 'See results' : 'Next'} onPress={() => { setI(i + 1); setPicked(null); }} wide /> : null}
     </Shell>
+  );
+}
+
+// One flashcard: say it out loud, flip, mark yourself honestly.
+function FlashRound({ p, lang, onMark }) {
+  const t = useTheme();
+  const c = langColor(t, lang);
+  const { play } = useSession();
+  const [open, setOpen] = useState(false);
+  const flip = () => { if (!open) { setOpen(true); haptics.bump(); play(p, lang); } };
+  return (
+    <View style={{ flex: 1 }}>
+      <Press onPress={flip} haptic={null} scale={0.98} style={{ flex: 1, marginTop: 16 }}>
+        <View style={[styles.face, { position: 'relative', flex: 1, backgroundColor: open ? c.soft : t.card, borderColor: open ? c.main : t.line }]}>
+          <T style={{ fontSize: 56, lineHeight: 66 }}>{p.emoji || '💬'}</T>
+          <T v="display" style={{ textAlign: 'center', marginTop: 12 }}>{p.english}</T>
+          {open ? (
+            <>
+              <T v="hero" color={c.strong} style={{ textAlign: 'center', marginTop: 18 }}>{p[lang].roman}</T>
+              <Script p={p} lang={lang} />
+              <View style={{ marginTop: 14 }}><PlayButton p={p} lang={lang} /></View>
+            </>
+          ) : <T v="small" style={{ marginTop: 16 }}>Say it out loud in {LANGS[lang].name}, then tap</T>}
+        </View>
+      </Press>
+      <View style={styles.row3}>
+        {open ? (
+          <>
+            <Button kind="ghost" title="Missed it" onPress={() => onMark(false)} style={{ flex: 1 }} haptic={null} />
+            <Button lang={lang} title="Got it" onPress={() => onMark(true)} style={{ flex: 1 }} haptic={null} />
+          </>
+        ) : <Button lang={lang} title="Show answer" onPress={flip} style={{ flex: 1 }} haptic={null} />}
+      </View>
+    </View>
   );
 }
 

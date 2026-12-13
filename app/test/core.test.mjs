@@ -461,6 +461,15 @@ test('hard challenge mixes voice-only and typed rounds and replays in the other 
   assert.ok(gu.filter((r) => r.mode === 'ear').every((r) => r.options.length === 4 && r.options.includes(r.p)));
 });
 
+test('flashcard challenge: ten cards both of you can play', () => {
+  const ps = Array.from({ length: 14 }, (_, i) => phrase({ id: 'c' + i, english: 'E' + i, gu: { roman: 'g' + i }, bn: { roman: 'b' + i } }));
+  const spec = P.flashChallengeRounds(ps);
+  assert.equal(spec.length, 10);
+  assert.ok(spec.every((r) => r.mode === 'flash'));
+  assert.equal(P.roundsFromSpec(ps, spec, 'gu').length, 10);
+  assert.equal(P.roundsFromSpec(ps, spec, 'bn').length, 10);
+});
+
 test('family pack phrases are added once and get their own phrasebook section', async () => {
   const fam = (await import('../src/core/family.json', { with: { type: 'json' } })).default;
   const items = M.packItems(fam);
