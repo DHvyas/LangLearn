@@ -1,0 +1,64 @@
+{
+  "title": "Meeting the family",
+  "sections": [
+    { "id": "meet", "title": "Saying hello", "items": [
+      { "id": "f01", "emoji": "🙏", "english": "Hello (to elders)", "gu": { "roman": "Jai Shri Krishna" }, "bn": { "roman": "Nomoskar" },
+        "note": "Lots of Gujarati families greet elders with Jai Shri Krishna. Bengalis say Nomoskar, or Pronam when touching feet." },
+      { "id": "f02", "emoji": "👋", "english": "How are you? (to elders)", "gu": { "roman": "Tame kem cho?" }, "bn": { "roman": "Apni kemon achen?" },
+        "note": "Tame (Gujarati) and apni (Bengali) are the respectful 'you'. Use them with parents, aunties and uncles." },
+      { "id": "f03", "emoji": "😊", "english": "I'm good, and you?", "gu": { "roman": "Majama, tame kem cho?" }, "bn": { "roman": "Bhalo achi, apni kemon achen?" } },
+      { "id": "f04", "emoji": "🙋", "english": "My name is…", "gu": { "roman": "Maru naam Sohini che" }, "bn": { "roman": "Amar naam Dhruv" } },
+      { "id": "f05", "emoji": "🤝", "english": "Nice to meet you", "gu": { "roman": "Tamne mali ne saru laigu" }, "bn": { "roman": "Apnar sathe dekha kore khub bhalo laglo" } },
+      { "id": "f06", "emoji": "🥰", "english": "I had so much fun", "gu": { "roman": "Bau maja aaivi" }, "bn": { "roman": "Khub moja holo" } },
+      { "id": "f07", "emoji": "📚", "english": "I'm learning Gujarati / Bengali", "gu": { "roman": "Hu Gujarati shikhu chu" }, "bn": { "roman": "Ami Bangla shikhchi" } },
+      { "id": "f08", "emoji": "👩‍🏫", "english": "Dhruv / Sohini is teaching me", "gu": { "roman": "Dhruv mane shikhve che" }, "bn": { "roman": "Sohini amake shekhacche" } },
+      { "id": "f09", "emoji": "🤏", "english": "I understand a little", "gu": { "roman": "Mane thodu thodu samjay che" }, "bn": { "roman": "Ami ektu ektu bujhi" } },
+      { "id": "f10", "emoji": "🐢", "english": "Please say it slowly", "gu": { "roman": "Dhime dhime bolo ne" }, "bn": { "roman": "Ektu aste aste bolun na" } },
+      { "id": "f11", "emoji": "😅", "english": "Sorry, I didn't get that", "gu": { "roman": "Sorry, samjayu nai" }, "bn": { "roman": "Sorry, bujhte parlam na" } },
+      { "id": "f12", "emoji": "❓", "english": "What does that mean?", "gu": { "roman": "Eno matlab shu?" }, "bn": { "roman": "Er mane ki?" } }
+    ]},
+    { "id": "food", "title": "At the table", "items": [
+      { "id": "f13", "emoji": "😋", "english": "The food is really tasty", "gu": { "roman": "Jamvanu bau saras che" }, "bn": { "roman": "Khabar ta darun hoyeche" } },
+      { "id": "f14", "emoji": "👩‍🍳", "english": "Who made this?", "gu": { "roman": "Aa kone banavyu?" }, "bn": { "roman": "Eta ke baniyeche?" } },
+      { "id": "f15", "emoji": "🤏", "english": "Just a little, please", "gu": { "roman": "Thodu j aapjo" }, "bn": { "roman": "Ektu din" } },
+      { "id": "f16", "emoji": "🫃", "english": "No more, I'm full!", "gu": { "roman": "Bas, pet bharai gayu" }, "bn": { "roman": "Ar na, pet bhore geche" },
+        "note": "You'll be offered more anyway. Say it twice, with a smile." },
+      { "id": "f17", "emoji": "🙋", "english": "Can I help?", "gu": { "roman": "Hu kai help karu?" }, "bn": { "roman": "Ami kichu help korbo?" } },
+      { "id": "f18", "emoji": "☕", "english": "I'll have tea", "gu": { "roman": "Mane cha aapjo" }, "bn": { "roman": "Ami cha khabo" } },
+      { "id": "f19", "emoji": "🌶️", "english": "It's so spicy!", "gu": { "roman": "Bau tikhu che!" }, "bn": { "roman": "Khub jhal!" } },
+      { "id": "f20", "emoji": "🍬", "english": "It's so sweet!", "gu": { "roman": "Bau mithu che!" }, "bn": { "roman": "Khub mishti!" },
+        "note": "Mishti, as in Mishti Vaat 🍬" },
+      { "id": "f21", "emoji": "🍛", "english": "Have you eaten? (to elders)", "gu": { "roman": "Tame jamya?" }, "bn": { "roman": "Apni kheyechen?" } }
+    ]},
+    { "id": "family", "title": "Who's who", "items": [
+      { "id": "f22", "emoji": "👵", "english": "Grandma (dad's mum)", "gu": { "roman": "Ba" }, "bn": { "roman": "Thakuma" } },
+      { "id": "f23", "emoji": "👴", "english": "Grandpa (dad's dad)", "gu": { "roman": "Dada" }, "bn": { "roman": "Dadu" },
+        "note": "Careful: Dada is grandpa in Gujarati but big brother in Bengali!" },
+      { "id": "f24", "emoji": "👵", "english": "Grandma (mum's mum)", "gu": { "roman": "Nani" }, "bn": { "roman": "Dida" } },
+      { "id": "f25", "emoji": "👴", "english": "Grandpa (mum's dad)", "gu": { "roman": "Nana" }, "bn": { "roman": "Dadu" } },
+      { "id": "f26", "emoji": "👨", "english": "Dad's brother and his wife", "gu": { "roman": "Kaka, Kaki" }, "bn": { "roman": "Kaku, Kakima" },
+        "note": "In Bengali, dad's older brother is Jethu and his wife Jethima." },
+      { "id": "f27", "emoji": "👩", "english": "Dad's sister", "gu": { "roman": "Foi" }, "bn": { "roman": "Pishi" } },
+      { "id": "f28", "emoji": "👨", "english": "Mum's brother and his wife", "gu": { "roman": "Mama, Mami" }, "bn": { "roman": "Mama, Mami" },
+        "note": "The same in both. Easy win!" },
+      { "id": "f29", "emoji": "👩", "english": "Mum's sister", "gu": { "roman": "Masi" }, "bn": { "roman": "Mashi" } },
+      { "id": "f30", "emoji": "🧑", "english": "Big brother and his wife", "gu": { "roman": "Motabhai, Bhabhi" }, "bn": { "roman": "Dada, Boudi" } },
+      { "id": "f31", "emoji": "👧", "english": "Big sister", "gu": { "roman": "Moti ben" }, "bn": { "roman": "Didi" } }
+    ]},
+    { "id": "festival", "title": "Festivals & blessings", "items": [
+      { "id": "f32", "emoji": "🪔", "english": "Happy New Year (our new year)", "gu": { "roman": "Saal Mubarak" }, "bn": { "roman": "Shubho Noboborsho" },
+        "note": "Gujarati new year is the day after Diwali. Bengali new year (Poila Baishakh) is in mid April." },
+      { "id": "f33", "emoji": "🙏", "english": "Greeting after Durga Puja / Dussehra", "gu": { "roman": "Happy Dussehra" }, "bn": { "roman": "Shubho Bijoya" },
+        "note": "After Bijoya Dashami, Bengalis visit elders, touch their feet and get sweets." },
+      { "id": "f34", "emoji": "🎉", "english": "Congratulations!", "gu": { "roman": "Abhinandan!" }, "bn": { "roman": "Obhinondon!" } },
+      { "id": "f35", "emoji": "💛", "english": "Be happy (what elders say)", "gu": { "roman": "Sukhi raho" }, "bn": { "roman": "Bhalo theko" } }
+    ]},
+    { "id": "chat", "title": "Small talk", "items": [
+      { "id": "f36", "emoji": "🏠", "english": "Where do you live? (to elders)", "gu": { "roman": "Tame kya raho cho?" }, "bn": { "roman": "Apni kothay thaken?" } },
+      { "id": "f37", "emoji": "💼", "english": "What do you do? (to elders)", "gu": { "roman": "Tame shu karo cho?" }, "bn": { "roman": "Apni ki koren?" } },
+      { "id": "f38", "emoji": "🚪", "english": "Come over to our place", "gu": { "roman": "Amare ghare aavjo" }, "bn": { "roman": "Amader bari ashben" } },
+      { "id": "f39", "emoji": "👋", "english": "Bye, see you again", "gu": { "roman": "Aavjo" }, "bn": { "roman": "Ashi" },
+        "note": "Aavjo means 'come again', and Bengalis say ashi, 'I'll come', since 'I'm going' is bad luck. Neither language says a plain goodbye." }
+    ]}
+  ]
+}

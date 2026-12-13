@@ -63,6 +63,7 @@ function Gate() {
       <Stack.Screen name="record" options={sheet([0.7])} />
       <Stack.Screen name="edit" options={{ presentation: 'modal' }} />
       <Stack.Screen name="settings" options={{ presentation: 'modal' }} />
+      <Stack.Screen name="pack" options={{ presentation: 'modal' }} />
       <Stack.Screen name="play/[game]" options={{ presentation: 'fullScreenModal', gestureEnabled: false }} />
       <Stack.Screen name="photo" options={{ presentation: 'transparentModal', animation: 'fade' }} />
     </Stack>

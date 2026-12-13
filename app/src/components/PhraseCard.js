@@ -11,7 +11,7 @@ export default function PhraseCard({ p, hero = false, actions = true }) {
   const { me } = useSession();
   const learns = PEOPLE[me].learns, native = PEOPLE[me].native;
   const [revealed, setRevealed] = useState(!hero);
-  const tag = p.date ? (p.date === today() ? "Today's phrase" : fmtDate(p.date)) : 'Starter pack';
+  const tag = p.date ? (p.date === today() ? "Today's phrase" : fmtDate(p.date)) : p.pack ? 'Meeting the family' : p.starter ? 'Starter pack' : 'Ours';
   const by = p.addedBy ? ` · ${p.addedBy === me ? 'your pick' : `${PEOPLE[p.addedBy].name}'s pick`}` : '';
   return (
     <Card style={hero && { paddingTop: 22 }}>

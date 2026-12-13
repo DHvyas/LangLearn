@@ -6,7 +6,7 @@ import Svg, { Circle } from 'react-native-svg';
 import { useTheme, F, S, langColor } from '../../lib/theme';
 import { useSession } from '../../lib/session';
 import { PEOPLE, LANGS, runStreak, challengeStatus } from '../../core/model';
-import { pool, dueList, learnedCount, MIN_POOL, buildPool, listenPool, challengePool } from '../../core/practice';
+import { pool, dueList, learnedCount, MIN_POOL, buildPool, listenPool, challengePool, hardPool } from '../../core/practice';
 import { T, Press, Card } from '../../components/ui';
 import Icon from '../../components/Icon';
 import { toast } from '../../lib/toast';
@@ -36,9 +36,13 @@ export default function Practice() {
     { id: 'match', icon: 'grid', title: 'Match pairs', sub: `Race the clock${best ? ` · best ${best}s` : ''}` },
     { id: 'quiz', icon: 'quiz', title: 'Quick quiz', sub: '8 questions, both directions' },
     { id: 'build', icon: 'blocks', title: 'Build it', sub: 'Put the words in the right order' },
+    { id: 'type', icon: 'edit', title: 'Type it', sub: 'From memory, no options. Any spelling counts' },
     { id: 'listen', icon: 'ear', title: 'Listen & guess', sub: voices >= MIN_POOL.listen ? `Tune your ear to ${teacher}'s voice` : `Unlocks when ${teacher} has recorded ${MIN_POOL.listen - voices} more` },
   ];
-  if (partner && lang === mine) modes.push({ id: 'challenge', icon: 'spark', title: `Challenge ${PEOPLE[partner].name}`, sub: `8 questions. ${PEOPLE[partner].name} gets the same ones in ${LANGS[PEOPLE[partner].learns].name}` });
+  if (partner && lang === mine) {
+    modes.push({ id: 'challenge', icon: 'spark', title: `Challenge ${PEOPLE[partner].name}`, sub: `8 questions. ${PEOPLE[partner].name} gets the same ones in ${LANGS[PEOPLE[partner].learns].name}` });
+    modes.push({ id: 'hard', icon: 'ear', title: 'Hard challenge 🔥', sub: `Voice only, and type it from memory. No multiple choice to lean on` });
+  }
 
   const start = (id) => {
     if (id === 'listen' && voices < MIN_POOL.listen) {
@@ -48,6 +52,10 @@ export default function Practice() {
     if (id === 'challenge') {
       if (challengePool(phrases).length < MIN_POOL.challenge) return toast('Challenges need a few phrases with both Bengali and Gujarati');
       return router.push({ pathname: '/play/[game]', params: { game: 'quiz', lang, challenge: 'new' } });
+    }
+    if (id === 'hard') {
+      if (hardPool(phrases).length < MIN_POOL.hard) return toast('Hard challenges need a few phrases recorded in both languages');
+      return router.push({ pathname: '/play/[game]', params: { game: 'quiz', lang, challenge: 'new', hard: '1' } });
     }
     const have = id === 'build' ? buildPool(phrases, lang).length : total;
     if (have < MIN_POOL[id]) return toast(id === 'build' ? `Add a few longer ${LANGS[lang].name} phrases first` : `Add a few more ${LANGS[lang].name} phrases first`);
@@ -106,7 +114,7 @@ export default function Practice() {
             <Press key={ch.id} onPress={() => play(ch)} haptic="bump" style={[styles.mode, { backgroundColor: langColor(t, mine).soft, borderColor: langColor(t, mine).main }]}>
               <T style={{ fontSize: 30, lineHeight: 38 }}>🏆</T>
               <View style={{ flex: 1 }}>
-                <T v="head">{PEOPLE[ch.from].name} challenged you</T>
+                <T v="head">{PEOPLE[ch.from].name} sent you a {ch.game === 'hard' ? 'hard challenge 🔥' : 'challenge'}</T>
                 <T v="small">Beat {ch.scores?.[ch.from]?.score}/{ch.spec.length} in {LANGS[mine].name}</T>
               </View>
               <Icon name="chevron" size={18} color={t.muted} />

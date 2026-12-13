@@ -152,10 +152,21 @@ export function phrasebook(phrases, { q = '', filter = 'all' } = {}) {
     if (sections[sections.length - 1]?.title !== title) sections.push({ title, data: [] });
     sections[sections.length - 1].data.push(p);
   }
-  const starters = list.filter((p) => !p.date);
+  const family = list.filter((p) => !p.date && p.pack);
+  if (family.length) sections.push({ title: 'Meeting the family', data: family });
+  const more = list.filter((p) => !p.date && !p.pack && !p.starter);
+  if (more.length) sections.push({ title: 'More of ours', data: more });
+  const starters = list.filter((p) => !p.date && !p.pack && p.starter);
   if (starters.length) sections.push({ title: 'Starter pack', hint: 'Edit these to sound like home', data: starters });
   return sections;
 }
+
+// ---------- suggestion packs ----------
+
+// Pack items are drafts: you add one (after fixing it to how your family says it) and it becomes a normal phrase
+// that remembers which suggestion it came from.
+export const packItems = (pack) => pack.sections.flatMap((s) => s.items.map((it) => ({ ...it, section: s.id })));
+export const packAdded = (phrases) => new Set(phrases.map((p) => p.pack).filter(Boolean));
 
 // ---------- us ----------
 

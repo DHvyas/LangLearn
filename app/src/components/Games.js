@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Dimensions, ScrollView, StyleSheet, View } from 'react-native';
+import { Animated, Dimensions, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme, F, S, langColor } from '../lib/theme';
 import { useSession } from '../lib/session';
 import { PEOPLE, LANGS } from '../core/model';
-import { flashQueue, matchRound, quizRounds, buildRounds, buildPool, scrambleWords, builtRight, answerLength, listenRounds, challengeRounds, roundsFromSpec } from '../core/practice';
+import { flashQueue, matchRound, quizRounds, buildRounds, buildPool, scrambleWords, builtRight, answerLength, listenRounds, challengeRounds, roundsFromSpec, hardRounds, typeRounds, typedRight } from '../core/practice';
 import { T, Press, Button, IconButton, PlayButton } from './ui';
 import * as haptics from '../lib/haptics';
 
@@ -310,14 +310,15 @@ function Choices({ options, answer, picked, label, onPick }) {
 }
 
 // A challenge is a quiz with fixed questions: 'new' makes one to send, an id answers one you were sent.
-export function Quiz({ lang, challenge }) {
+export function Quiz({ lang, challenge, hard, solo }) {
   const t = useTheme();
   const router = useRouter();
   const { me, partner, phrases, shared, play, nudge, recordBest, sendChallenge, answerChallenge } = useSession();
   const [round, restart] = useRestart();
   const incoming = challenge && challenge !== 'new' ? shared.challenges.find((x) => x.id === challenge) : null;
-  const spec = useMemo(() => (challenge === 'new' ? challengeRounds(phrases) : incoming?.spec || null), [round, challenge, incoming?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  const qs = useMemo(() => (spec ? roundsFromSpec(phrases, spec, lang) : quizRounds(phrases, lang)), [spec, round]); // eslint-disable-line react-hooks/exhaustive-deps
+  const isHard = challenge === 'new' ? !!hard : incoming?.game === 'hard';
+  const spec = useMemo(() => (challenge === 'new' ? (hard ? hardRounds(phrases) : challengeRounds(phrases)) : incoming?.spec || null), [round, challenge, incoming?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const qs = useMemo(() => (spec ? roundsFromSpec(phrases, spec, lang) : solo === 'type' ? typeRounds(phrases, lang) : quizRounds(phrases, lang)), [spec, round]); // eslint-disable-line react-hooks/exhaustive-deps
   const [i, setI] = useState(0);
   const [score, setScore] = useState(0);
   const [streak, setStreak] = useState(0);
@@ -326,9 +327,9 @@ export function Quiz({ lang, challenge }) {
   useEffect(() => { setI(0); setScore(0); setStreak(0); setPicked(null); }, [qs]);
   const finished = qs.length > 0 && i >= qs.length;
   const result = useFinish(finished, async () => {
-    if (challenge === 'new') return { sent: await sendChallenge(spec, score) };
+    if (challenge === 'new') return { sent: await sendChallenge(spec, score, isHard ? 'hard' : 'quiz') };
     if (incoming) { await answerChallenge(incoming.id, score, qs.length); return {}; }
-    return recordBest(`quiz${qs.length}`, lang, score, true);
+    return recordBest(`${solo || 'quiz'}${qs.length}`, lang, score, true);
   });
 
   if (challenge && challenge !== 'new' && !incoming) {
@@ -345,18 +346,19 @@ export function Quiz({ lang, challenge }) {
       const who = PEOPLE[incoming.from].name;
       const title = score > theirs ? `You win! ${score} vs ${theirs}` : score === theirs ? `A tie! ${score} each` : `${who} wins this one, ${theirs} vs ${score}`;
       return <Done lang={lang} title={title} sub={score > theirs ? `${who} has been told 😏` : 'Send one back to even the score.'}>
-        <Button kind="soft" lang={lang} title={`Challenge ${who} back`} style={{ marginTop: 12 }} onPress={() => router.replace({ pathname: '/play/[game]', params: { game: 'quiz', lang, challenge: 'new' } })} />
+        <Button kind="soft" lang={lang} title={`Challenge ${who} back`} style={{ marginTop: 12 }} onPress={() => router.replace({ pathname: '/play/[game]', params: { game: 'quiz', lang, challenge: 'new', ...(isHard ? { hard: '1' } : {}) } })} />
       </Done>;
     }
     return (
-      <Done lang={lang} title={`${score} / ${n} correct`} sub={score === n ? 'Perfect score!' : 'Every round makes it stick.'} extra={bestLine(result, n)} again={restart}>
+      <Done lang={lang} title={`${score} / ${n} correct`} sub={score === n ? 'Perfect score!' : solo === 'type' ? 'Typing it from memory is the real test.' : 'Every round makes it stick.'} extra={bestLine(result, n)} again={restart}>
         {partner ? <Button kind="soft" lang={lang} icon="spark" title={`Challenge ${PEOPLE[partner].name}`} style={{ marginTop: 12 }}
           onPress={() => router.replace({ pathname: '/play/[game]', params: { game: 'quiz', lang, challenge: 'new' } })} /> : null}
       </Done>
     );
   }
   if (!qs.length) return <Done lang={lang} title="Not enough phrases yet" sub="Add a few more phrases in both languages first." />;
-  const { p, reverse, options } = qs[i];
+  const { p, reverse, options, mode } = qs[i];
+  const voice = PEOPLE[LANGS[lang].teacher].name;
   const pick = (id) => {
     setPicked(id);
     const ok = id === p.id;
@@ -364,7 +366,38 @@ export function Quiz({ lang, challenge }) {
     nudge(lang, p.id, ok);
     play(p, lang);
   };
-  const title = challenge === 'new' ? `Challenge for ${PEOPLE[partner].name}` : incoming ? `${PEOPLE[incoming.from].name}'s challenge` : 'Quick quiz';
+  const typed = (res) => {
+    setPicked(res);
+    const ok = res !== 'wrong';
+    if (ok) { setScore((s) => s + 1); setStreak((s) => s + 1); haptics.yay(); } else { setStreak(0); haptics.nope(); }
+    nudge(lang, p.id, ok);
+    play(p, lang);
+  };
+  const kind = isHard ? 'Hard challenge' : 'Challenge';
+  const title = challenge === 'new' ? `${kind} for ${PEOPLE[partner].name}` : incoming ? `${PEOPLE[incoming.from].name}'s ${kind.toLowerCase()}` : solo === 'type' ? 'Type it' : 'Quick quiz';
+  const next = picked ? <Button lang={lang} title={i === qs.length - 1 ? 'See results' : 'Next'} onPress={() => { setI(i + 1); setPicked(null); }} wide /> : null;
+  if (mode === 'type') {
+    return (
+      <Shell title={title} lang={lang} i={i} n={qs.length} right={<Combo n={streak} lang={lang} />}>
+        <TypeRound key={i} p={p} lang={lang} result={picked} onCheck={typed} />
+        {next}
+      </Shell>
+    );
+  }
+  if (mode === 'ear') {
+    return (
+      <Shell title={title} lang={lang} i={i} n={qs.length} right={<Combo n={streak} lang={lang} />}>
+        <ScrollView contentContainerStyle={{ paddingTop: 24 }}>
+          <T v="small" style={{ textAlign: 'center' }}>Just {voice}'s voice. What does it mean?</T>
+          <AutoPlay key={i} p={p} lang={lang} />
+          {picked ? <T v="display" color={c.strong} style={{ textAlign: 'center', marginTop: 14 }}>{p[lang].roman}</T> : null}
+          {picked ? <Script p={p} lang={lang} /> : null}
+          <Choices options={options} answer={p.id} picked={picked} label={(o) => o.english} onPick={pick} />
+        </ScrollView>
+        {next}
+      </Shell>
+    );
+  }
   return (
     <Shell title={title} lang={lang} i={i} n={qs.length} right={<Combo n={streak} lang={lang} />}>
       <ScrollView contentContainerStyle={{ paddingTop: 24 }}>
@@ -377,6 +410,40 @@ export function Quiz({ lang, challenge }) {
       </ScrollView>
       {picked ? <Button lang={lang} title={i === qs.length - 1 ? 'See results' : 'Next'} onPress={() => { setI(i + 1); setPicked(null); }} wide /> : null}
     </Shell>
+  );
+}
+
+function AutoPlay({ p, lang }) {
+  const { play } = useSession();
+  useEffect(() => { const h = setTimeout(() => play(p, lang), 300); return () => clearTimeout(h); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return <View style={{ alignSelf: 'center', marginTop: 16 }}><PlayButton p={p} lang={lang} big /></View>;
+}
+
+// See the English, type it from memory. Spelling is forgiving (che/chhe, bau/bahu), so only real slips count.
+function TypeRound({ p, lang, result, onCheck }) {
+  const t = useTheme();
+  const c = langColor(t, lang);
+  const [text, setText] = useState('');
+  const check = () => { if (text.trim() && !result) onCheck(typedRight(text, p[lang].roman)); };
+  const msg = { right: ['🎯', 'Got it!'], close: ['🤏', 'So close, that counts!'], wrong: ['💭', 'Not quite. Here it is:'] }[result];
+  return (
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
+      <ScrollView contentContainerStyle={{ paddingTop: 24 }} keyboardShouldPersistTaps="handled">
+        <T v="small" style={{ textAlign: 'center' }}>Type it in {LANGS[lang].name}. Spell it however you like</T>
+        <T v="display" style={{ textAlign: 'center', marginTop: 8 }}>{p.emoji ? `${p.emoji} ` : ''}{p.english}</T>
+        <TextInput value={text} onChangeText={setText} editable={!result} autoFocus autoCorrect={false} autoCapitalize="none" spellCheck={false}
+          returnKeyType="done" onSubmitEditing={check} placeholder={`In ${LANGS[lang].name}…`} placeholderTextColor={t.muted}
+          style={[styles.typeIn, { color: c.strong, backgroundColor: result === 'wrong' ? t.bnSoft : result ? t.goodSoft : c.soft, borderColor: result === 'wrong' ? t.bad : result ? t.good : c.main }]} />
+        {result ? (
+          <View style={{ alignItems: 'center', marginTop: 16 }}>
+            <T v="head">{msg[0]} {msg[1]}</T>
+            <T v="hero" color={c.strong} style={{ textAlign: 'center', marginTop: 6 }}>{p[lang].roman}</T>
+            <Script p={p} lang={lang} />
+            <View style={{ marginTop: 10 }}><PlayButton p={p} lang={lang} /></View>
+          </View>
+        ) : <Button lang={lang} title="Check" onPress={check} disabled={!text.trim()} style={{ marginTop: 16 }} wide />}
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -512,4 +579,5 @@ const styles = StyleSheet.create({
   bank: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center', marginTop: 20 },
   word: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 14, borderWidth: 1.5 },
   combo: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999 },
+  typeIn: { marginTop: 22, borderWidth: 1.5, borderRadius: 16, paddingHorizontal: 16, minHeight: 60, fontFamily: F.displayBold, fontSize: 22, textAlign: 'center' },
 });

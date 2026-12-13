@@ -4,7 +4,8 @@ import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme, F, S } from '../../lib/theme';
 import { useSession } from '../../lib/session';
-import { PEOPLE, FILTERS, phrasebook, fmtDate } from '../../core/model';
+import { PEOPLE, FILTERS, phrasebook, fmtDate, packItems, packAdded } from '../../core/model';
+import family from '../../core/family.json';
 import { boxOf } from '../../core/practice';
 import { T, Press, Avatar } from '../../components/ui';
 import Icon from '../../components/Icon';
@@ -17,6 +18,9 @@ export default function Book() {
   const [filter, setFilter] = useState('all');
   const sections = useMemo(() => phrasebook(phrases, { q, filter }), [phrases, q, filter]);
   const srs = prefs.srs[PEOPLE[me].learns];
+  const router = useRouter();
+  const total = packItems(family).length;
+  const added = packAdded(phrases).size;
 
   return (
     <SectionList
@@ -30,6 +34,14 @@ export default function Book() {
       ListHeaderComponent={
         <View>
           <T v="display">Our phrasebook</T>
+          <Press onPress={() => router.push('/pack')} haptic="bump" style={[styles.pack, { backgroundColor: t.plumSoft }]}>
+            <T style={{ fontSize: 30, lineHeight: 38 }}>👨‍👩‍👧‍👦</T>
+            <View style={{ flex: 1 }}>
+              <T v="head">Meeting the family</T>
+              <T v="small">{added ? `${added} of ${total} added · greetings, food, who's who` : `${total} phrases for parents, aunties and friends`}</T>
+            </View>
+            <Icon name="chevron" size={18} color={t.muted} />
+          </Press>
           <View style={[styles.search, { backgroundColor: t.card, borderColor: t.line }]}>
             <Icon name="search" size={18} color={t.muted} />
             <TextInput
@@ -98,6 +110,7 @@ function Row({ p, box }) {
 }
 
 const styles = StyleSheet.create({
+  pack: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 18, marginTop: 14 },
   search: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, height: 46, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, marginTop: 14 },
   input: { flex: 1, fontFamily: F.medium, fontSize: 16, height: 46 },
   filter: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: StyleSheet.hairlineWidth },

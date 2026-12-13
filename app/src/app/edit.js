@@ -4,7 +4,8 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme, F, S, langColor } from '../lib/theme';
 import { useSession } from '../lib/session';
-import { PEOPLE, LANGS, EMOJIS, today } from '../core/model';
+import { PEOPLE, LANGS, EMOJIS, today, packItems } from '../core/model';
+import family from '../core/family.json';
 import { T, Press, Avatar } from '../components/ui';
 import { toast } from '../lib/toast';
 import * as haptics from '../lib/haptics';
@@ -13,17 +14,20 @@ export default function Edit() {
   const t = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { id } = useLocalSearchParams();
+  const { id, pack } = useLocalSearchParams();
   const { byId, me, partner, phrases, addPhrase, editPhrase } = useSession();
   const p = id ? byId(id) : null;
+  // A suggestion from a pack prefills a new phrase; it's saved only after you've made it sound like home.
+  const draft = !p && pack ? packItems(family).find((x) => x.id === pack) : null;
+  const src = p || draft;
   const noToday = !phrases.some((x) => x.date === today());
 
-  const [english, setEnglish] = useState(p?.english || '');
-  const [emoji, setEmoji] = useState(p?.emoji || '💬');
-  const [roman, setRoman] = useState({ gu: p?.gu?.roman || '', bn: p?.bn?.roman || '' });
-  const [script, setScript] = useState({ gu: p?.gu?.script || '', bn: p?.bn?.script || '' });
-  const [note, setNote] = useState(p?.note || '');
-  const [isToday, setIsToday] = useState(!p && noToday);
+  const [english, setEnglish] = useState(src?.english || '');
+  const [emoji, setEmoji] = useState(src?.emoji || '💬');
+  const [roman, setRoman] = useState({ gu: src?.gu?.roman || '', bn: src?.bn?.roman || '' });
+  const [script, setScript] = useState({ gu: src?.gu?.script || '', bn: src?.bn?.script || '' });
+  const [note, setNote] = useState(src?.note || '');
+  const [isToday, setIsToday] = useState(!p && !draft && noToday);
   const [showScript, setShowScript] = useState(!!(p?.gu?.script || p?.bn?.script));
   const [saving, setSaving] = useState(false);
 
@@ -35,7 +39,7 @@ export default function Edit() {
     if (!roman.gu.trim() && !roman.bn.trim()) return toast('Add at least one language');
     setSaving(true);
     const entry = (lang) => (roman[lang].trim() ? { roman: roman[lang].trim(), ...(script[lang].trim() ? { script: script[lang].trim() } : {}) } : null);
-    const fields = { english: english.trim(), emoji, note: note.trim(), gu: entry('gu'), bn: entry('bn') };
+    const fields = { english: english.trim(), emoji, note: note.trim(), gu: entry('gu'), bn: entry('bn'), ...(draft ? { pack: draft.id } : {}) };
     try {
       if (p) {
         await editPhrase(p.id, fields);
@@ -56,12 +60,18 @@ export default function Edit() {
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: t.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <View style={[styles.bar, { paddingTop: Platform.OS === 'ios' ? 14 : insets.top + 8, borderBottomColor: t.line }]}>
         <Press onPress={() => router.back()} haptic={null} style={styles.barBtn}><T v="strong" color={t.muted}>Cancel</T></Press>
-        <T v="head">{p ? 'Edit phrase' : noToday ? "Today's phrase" : 'New phrase'}</T>
+        <T v="head">{p ? 'Edit phrase' : draft ? 'Make it yours' : noToday ? "Today's phrase" : 'New phrase'}</T>
         <Press onPress={save} disabled={!canSave || saving} haptic={null} style={styles.barBtn}>
           <T v="strong" color={t.plum} style={{ fontFamily: F.heavy }}>{p ? 'Save' : 'Add'}</T>
         </Press>
       </View>
       <ScrollView contentContainerStyle={{ padding: S.gutter, paddingBottom: insets.bottom + 40 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
+        {draft ? (
+          <View style={[styles.toggle, { backgroundColor: t.plumSoft, borderColor: 'transparent', marginTop: 4 }]}>
+            <T style={{ fontSize: 22 }}>✏️</T>
+            <T v="small" color={t.ink} style={{ flex: 1 }}>A suggestion, written the everyday way. Change the {LANGS[PEOPLE[me].native].name} to how your family really says it, then tap Add.</T>
+          </View>
+        ) : null}
         <View style={styles.field}>
           <T v="strong">In English</T>
           <TextInput
@@ -69,7 +79,7 @@ export default function Edit() {
             onChangeText={setEnglish}
             placeholder="What do you want to say?"
             placeholderTextColor={t.muted}
-            autoFocus={!p}
+            autoFocus={!src}
             style={[styles.input, styles.big, { color: t.ink, backgroundColor: t.card, borderColor: t.line }]}
           />
         </View>

@@ -462,11 +462,11 @@ export function SessionProvider({ children, onOpen }) {
 
   // ---------- challenges ----------
 
-  const sendChallenge = useCallback(async (spec, score) => {
+  const sendChallenge = useCallback(async (spec, score, game = 'quiz') => {
     const to = other(me);
-    const row = { id: `_ch${uid('')}`, kind: 'challenge', game: 'quiz', from: me, to, spec, createdAt: new Date().toISOString(), scores: {} };
+    const row = { id: `_ch${uid('')}`, kind: 'challenge', game, from: me, to, spec, createdAt: new Date().toISOString(), scores: {} };
     await store.current.change(createOp(row), challengeScoreOp(row.id, me, { score, n: spec.length, at: row.createdAt }));
-    notifyPartner(`${PEOPLE[me].name} challenged you 🏆`, `${score}/${spec.length} on your ${LANGS[PEOPLE[me].learns].name}. Can you beat it in ${LANGS[PEOPLE[to].learns].name}?`, { kind: 'challenge', challengeId: row.id });
+    notifyPartner(`${PEOPLE[me].name} sent you a ${game === 'hard' ? 'hard challenge 🔥' : 'challenge 🏆'}`, `${score}/${spec.length} on your ${LANGS[PEOPLE[me].learns].name}. Can you beat it in ${LANGS[PEOPLE[to].learns].name}?`, { kind: 'challenge', challengeId: row.id });
     return row.id;
   }, [me, notifyPartner]);
 

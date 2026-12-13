@@ -437,6 +437,41 @@ test('a challenge syncs between phones and the result is worked out for each sid
   assert.equal(M.challengeStatus(ch, 'dhruv'), 'lost');
 });
 
+test('type it forgives spelling differences but not wrong words', () => {
+  const ok = (a, b) => assert.equal(P.typedRight(a, b), 'right', `${a} ~ ${b}`);
+  ok('Mane bau bhookh lagi che', 'Mane bahu bhukh lagi chhe');
+  ok('kakhon ascho', 'Kokhon ashcho?');
+  ok('ami tomake bhalobasi', 'Ami tomake bhalobashi');
+  ok('Kem cho', 'Kem chho?');
+  assert.equal(P.typedRight('ami tomake bhalo', 'Ami tomake bhalobashi'), 'close');
+  assert.equal(P.typedRight('Ami tomake', 'Ami tomake bhalobashi'), 'wrong');
+  assert.equal(P.typedRight('tumi ki khabe', 'Ami tomake bhalobashi'), 'wrong');
+  assert.equal(P.typedRight('', 'Kem cho'), 'wrong');
+});
+
+test('hard challenge mixes voice-only and typed rounds and replays in the other language', () => {
+  const ps = Array.from({ length: 10 }, (_, i) => phrase({ id: 'h' + i, english: 'E' + i, gu: { roman: 'g' + i }, bn: { roman: 'b' + i }, audio: { gu: { path: 'g' }, bn: { path: 'b' } } }));
+  ps.push(phrase({ id: 'mute', english: 'M', gu: { roman: 'm' }, bn: { roman: 'm' } }));
+  const spec = P.hardRounds(ps);
+  assert.equal(spec.length, 8);
+  assert.ok(spec.every((r) => r.id !== 'mute'));
+  assert.deepEqual(spec.map((r) => r.mode), ['ear', 'type', 'ear', 'type', 'ear', 'type', 'ear', 'type']);
+  const gu = P.roundsFromSpec(ps, spec, 'gu');
+  assert.equal(gu.length, 8);
+  assert.ok(gu.filter((r) => r.mode === 'ear').every((r) => r.options.length === 4 && r.options.includes(r.p)));
+});
+
+test('family pack phrases are added once and get their own phrasebook section', async () => {
+  const fam = (await import('../src/core/family.json', { with: { type: 'json' } })).default;
+  const items = M.packItems(fam);
+  assert.ok(items.length > 30);
+  assert.equal(new Set(items.map((x) => x.id)).size, items.length, 'ids are unique');
+  assert.ok(items.every((x) => x.english && x.gu?.roman && x.bn?.roman));
+  const ps = [phrase({ id: 'a', pack: 'f05', date: null }), phrase({ id: 'b', date: null, starter: true }), phrase({ id: 'c', date: null })];
+  assert.deepEqual([...M.packAdded(ps)], ['f05']);
+  assert.deepEqual(M.phrasebook(ps).map((s) => s.title), ['Meeting the family', 'More of ours', 'Starter pack']);
+});
+
 test('our story and this week are worked out from the phrases', () => {
   const now = new Date('2027-01-20T10:00:00');
   const phrases = Array.from({ length: 12 }, (_, i) => ({

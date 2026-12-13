@@ -30,7 +30,7 @@ export function flashQueue(phrases, lang, srs, now = new Date(), rand = Math.ran
   return { queue: shuffle(all, rand).slice(0, 10), extra: true };
 }
 
-export const MIN_POOL = { flash: 1, match: 3, quiz: 4, build: 2, listen: 4, challenge: 4 };
+export const MIN_POOL = { flash: 1, match: 3, quiz: 4, build: 2, listen: 4, challenge: 4, type: 3, hard: 6 };
 
 export function matchRound(phrases, lang, rand = Math.random) {
   const items = shuffle(pool(phrases, lang), rand).slice(0, 5);
@@ -114,6 +114,62 @@ export function challengeRounds(phrases, rand = Math.random) {
 export function roundsFromSpec(phrases, spec, lang) {
   const by = new Map(phrases.map((p) => [p.id, p]));
   const ok = (p) => p && p.english && p[lang]?.roman;
-  return spec.map((r) => ({ p: by.get(r.id), reverse: r.reverse, options: r.options.map((id) => by.get(id)).filter(ok) }))
-    .filter((r) => ok(r.p) && r.options.length >= 2);
+  return spec.map((r) => ({ p: by.get(r.id), reverse: r.reverse, mode: r.mode, options: r.options.map((id) => by.get(id)).filter(ok) }))
+    .filter((r) => ok(r.p) && (r.mode === 'type' || r.options.length >= 2) && (r.mode !== 'ear' || r.p.audio?.[lang]?.path));
+}
+
+// ---------- type it (forgiving spelling) ----------
+
+// Everyone romanizes differently: che/chhe, bau/bahu, bhookh/bhukh, kokhon/kakhon. This boils a phrase down
+// to its sound skeleton so those all match, then allows a few slips on top.
+export function loose(s) {
+  return norm(s)
+    .normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .replace(/w/g, 'v').replace(/z/g, 'j').replace(/q/g, 'k').replace(/ph/g, 'f').replace(/x/g, 'ks')
+    .replace(/\Bh/g, '') // drop every h inside a word: chh/ch, bh/b, bahu/bau
+    .replace(/ee/g, 'i').replace(/oo/g, 'u').replace(/ou/g, 'o')
+    .replace(/y(?=[aeiou])/g, '')
+    .replace(/(.)\1+/g, '$1')
+    .replace(/\s+/g, ' ').trim();
+}
+
+function distance(a, b) {
+  const m = a.length, n = b.length;
+  let prev = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++) {
+    const cur = [i];
+    for (let j = 1; j <= n; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[n];
+}
+
+// 'right' (a different spelling still counts), 'close' (one or two slips), or 'wrong'.
+export function typedRight(input, roman) {
+  const a = loose(input), b = loose(roman);
+  if (!a) return 'wrong';
+  const d = distance(a.replace(/ /g, ''), b.replace(/ /g, ''));
+  const len = b.replace(/ /g, '').length;
+  if (d <= Math.max(1, Math.floor(len * 0.12))) return 'right';
+  if (d <= Math.max(2, Math.floor(len * 0.3))) return 'close';
+  return 'wrong';
+}
+
+export function typeRounds(phrases, lang, rand = Math.random) {
+  return shuffle(pool(phrases, lang), rand).slice(0, 6).map((p) => ({ p, mode: 'type' }));
+}
+
+// ---------- hard challenge ----------
+
+// Half the rounds play only your partner's voice (no words on screen), half ask you to type it from memory.
+// Needs recordings in both languages so both of you can play the same phrases.
+export const hardPool = (phrases) => challengePool(phrases).filter((p) => p.audio?.gu?.path && p.audio?.bn?.path);
+
+export function hardRounds(phrases, rand = Math.random) {
+  const P = hardPool(phrases);
+  return shuffle(P, rand).slice(0, 8).map((p, k) => ({
+    id: p.id,
+    mode: k % 2 ? 'type' : 'ear',
+    options: k % 2 ? [p.id] : shuffle([p, ...distractors(P, p, rand)], rand).map((o) => o.id),
+  }));
 }
